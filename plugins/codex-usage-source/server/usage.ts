@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   balanceToneFromRemaining,
+  fetchAccountUsage,
   hashAccountKey,
   unavailable,
   type UsageAccount,
@@ -186,7 +187,7 @@ function usageWindows({
 
 export async function fetchUsage(
   input: CodexUsageInput,
-  fetchApi: typeof fetch = fetch,
+  fetchApi: typeof fetch = fetchAccountUsage,
   lookup: StoreLookup = {},
 ): Promise<UsageReport> {
   const auth = await readAuth(input, lookup);

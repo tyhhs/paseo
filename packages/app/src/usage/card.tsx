@@ -20,6 +20,8 @@ import { formatUsageFreshness, type UsageRefresh } from "./model";
 import { useReportRefresh } from "./queries";
 import { UsageSourceIcon } from "./source-icon";
 import type { UsageReport, UsageReportEntry, UsageWindow } from "./types";
+import { quotaPeriod, orderQuotaWindows } from "./conversation-quota";
+import { QuotaPeriodRow } from "./quota-period-row";
 import { UsageWindowBar } from "./window-bar";
 
 function statusText(report: UsageReport): string | null {
@@ -133,10 +135,11 @@ export function UsageCard({
 
       {windows.length > 0 || balances.length > 0 ? (
         <View style={styles.bars}>
-          {windows.map((window) => (
+          {(compact ? orderQuotaWindows(windows) : windows).map((window) => (
             <CardWindowBar
               key={window.id}
               entry={entry}
+              compact={compact}
               window={window}
               display={display}
               pinnable={pinnable}
@@ -188,11 +191,13 @@ export function UsageCard({
 }
 
 function CardWindowBar({
+  compact,
   entry,
   window,
   display,
   pinnable,
 }: {
+  compact: boolean;
   entry: UsageReportEntry;
   window: UsageWindow;
   display: UsageDisplay;
@@ -204,6 +209,9 @@ function CardWindowBar({
   );
   const { togglePin } = display;
   const toggle = useCallback(() => togglePin(pin), [pin, togglePin]);
+  const period = compact ? quotaPeriod(window) : null;
+  if (period)
+    return <QuotaPeriodRow period={period} window={window} displayAs={display.displayAs} />;
   return (
     <UsageWindowBar
       window={window}

@@ -1,6 +1,13 @@
 export const en = {
   conversationQuota: {
-    loading: "Loading usage…",
+    resetAfter: "Resets in {{time}}",
+    resetAt: "Resets {{time}}",
+    remaining: "{{percent}} left",
+    offline: "Host offline · Usage unavailable",
+    weekly: "Weekly",
+    noReport: "Account usage is unavailable for this session",
+    retry: "Couldn’t load usage · Retry",
+    loading: "Loading usage...",
     unavailable: "Usage unavailable",
     details: "Usage details",
     used: "{{percent}} used",

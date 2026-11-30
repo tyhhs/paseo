@@ -3,6 +3,13 @@ import { pluginSettings } from "./plugin-settings";
 
 export const zhCN: TranslationResources = {
   conversationQuota: {
+    resetAfter: "{{time}} 后重置",
+    resetAt: "{{time}} 重置",
+    remaining: "剩余 {{percent}}",
+    offline: "开发机离线，暂时无法查询额度",
+    weekly: "本周",
+    noReport: "当前会话暂不支持查询账号额度",
+    retry: "额度暂不可用 · 点击重试",
     loading: "正在获取额度…",
     unavailable: "额度暂不可用",
     details: "额度详情",
@@ -11,7 +18,7 @@ export const zhCN: TranslationResources = {
     resetting: "等待额度更新",
     updated: "{{minutes}} 分钟前更新",
     stale: "数据可能已过期",
-    full: "额度已满",
+    full: "额度已用尽",
   },
   schedules: {
     loadFailed: "无法加载计划",

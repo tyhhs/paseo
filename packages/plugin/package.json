@@ -67,6 +67,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^1.4.0",
+    "undici": "^7.24.8",
     "use-sync-external-store": "^1.6.0"
   },
   "devDependencies": {

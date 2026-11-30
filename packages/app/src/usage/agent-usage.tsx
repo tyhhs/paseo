@@ -1,9 +1,9 @@
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { UsageCard } from "./card";
-import { usageCopy } from "./copy";
+import { useTranslation } from "react-i18next";
 import { useUsageDisplay } from "./display";
-import { useAgentUsage } from "./queries";
+import { useAgentUsage, useRetryAgentUsage } from "./queries";
 import type { UsageReportEntry } from "./types";
 
 /**
@@ -21,7 +21,9 @@ export function AgentUsage({
   /** Whether each card has a Refresh button; a surface that cannot be pressed hides it. */
   refreshable: boolean;
 }) {
-  const view = useAgentUsage(serverId, agentId);
+  const { t } = useTranslation();
+  const view = useAgentUsage(serverId, agentId, { poll: true });
+  const retry = useRetryAgentUsage(serverId, agentId);
   if (view.kind === "none") return null;
   return (
     <>
@@ -33,9 +35,22 @@ export function AgentUsage({
           reports={view.reports}
           refreshable={refreshable}
         />
+      ) : view.kind === "error" && refreshable ? (
+        <>
+          <Text style={styles.message}>{view.message}</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={retry.isPending}
+            onPress={() => retry.mutate()}
+          >
+            <Text style={styles.message}>
+              {t(retry.isPending ? "conversationQuota.loading" : "conversationQuota.retry")}
+            </Text>
+          </Pressable>
+        </>
       ) : (
         <Text style={styles.message}>
-          {view.kind === "loading" ? usageCopy.loading : view.message}
+          {view.kind === "loading" ? t("conversationQuota.loading") : view.message}
         </Text>
       )}
     </>

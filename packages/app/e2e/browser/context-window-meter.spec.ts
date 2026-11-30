@@ -202,9 +202,7 @@ async function expectCardsToStreamIn(
   await shot("streaming");
 
   second.open();
-  await expect(
-    usageCard(details, "codex:work").getByText("Session", { exact: true }),
-  ).toBeVisible();
+  await expect(usageCard(details, "codex:work").getByText("5h", { exact: true })).toBeVisible();
   // Only the agent's login, never the host's default one, and no pins.
   await expect(details.getByText("dev@example.com", { exact: true })).toHaveCount(0);
   await expectUnpinnableRows(details);

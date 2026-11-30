@@ -1,4 +1,3 @@
-import { ConversationQuotaBar } from "@/usage/conversation-quota-bar";
 import { rememberSentMessage, recallMessage, canRecallMessage } from "./recall-message";
 import { useModelHostContext } from "@/screens/workspace/model-host-context";
 import { executionMember } from "@getpaseo/protocol/workspace-team";
@@ -2689,14 +2688,6 @@ function ComposerContentImpl({
           <View style={inputAreaContentStyle}>
             {isFullscreen ? null : queueList}
             {!isFullscreen && sendErrorNode}
-            {hasAgent && (
-              <ConversationQuotaBar
-                key={`${serverId}:${agentId}`}
-                serverId={serverId}
-                agentId={agentId}
-              />
-            )}
-
             <View ref={messageInputContainerRef} style={messageInputContainerStyle}>
               {!isFullscreen && (
                 <View style={styles.teamComposerHeader}>

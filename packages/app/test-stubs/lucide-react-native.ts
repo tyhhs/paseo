@@ -79,6 +79,7 @@ export const PanelsTopLeft = StubIcon;
 export const Paperclip = StubIcon;
 export const Pencil = StubIcon;
 export const PencilRuler = StubIcon;
+export const Gauge = StubIcon;
 export const Pin = StubIcon;
 export const PinOff = StubIcon;
 export const Play = StubIcon;

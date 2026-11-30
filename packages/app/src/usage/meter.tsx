@@ -4,8 +4,10 @@ import { StyleSheet } from "react-native-unistyles";
 import { clampPct } from "./format";
 import type { UsageTone } from "./types";
 
-function fillToneStyle(tone: UsageTone) {
+function fillToneStyle(tone: UsageTone | "foreground") {
   switch (tone) {
+    case "foreground":
+      return styles.fillForeground;
     case "ok":
       return styles.fillOk;
     case "warning":
@@ -28,7 +30,7 @@ export function UsageMeter({
   style,
 }: {
   percent: number;
-  tone: UsageTone;
+  tone: UsageTone | "foreground";
   quiet?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -59,6 +61,7 @@ const styles = StyleSheet.create((theme) => ({
   fillQuiet: {
     backgroundColor: theme.colors.surface4,
   },
+  fillForeground: { backgroundColor: theme.colors.foreground },
   fillDefault: {
     backgroundColor: theme.colors.foregroundMuted,
   },

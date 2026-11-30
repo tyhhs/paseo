@@ -44,8 +44,35 @@ function usageReportsQueryKey(serverId: string) {
   return [...hostUsageQueryKey(serverId), "reports"] as const;
 }
 
-function agentUsageQueryKey(serverId: string, agentId: string) {
-  return [...hostUsageQueryKey(serverId), "agent", agentId] as const;
+function useAgentUsageQueryKey(serverId: string, agentId?: string) {
+  const scope = useSessionStore(
+    useShallow((state) => {
+      const agent = agentId ? state.sessions[serverId]?.agents.get(agentId) : undefined;
+      return [agent?.provider ?? null, agent?.model ?? null] as const;
+    }),
+  );
+  return [...hostUsageQueryKey(serverId), "agent", agentId, ...scope] as const;
+}
+
+export function useRetryAgentUsage(serverId: string, agentId: string) {
+  const client = useQueryClient();
+  const queryKey = useAgentUsageQueryKey(serverId, agentId);
+  return useMutation({
+    mutationFn: () =>
+      client.fetchQuery({
+        queryKey,
+        queryFn: ({ signal }) =>
+          streamReports({
+            queryClient: client,
+            queryKey,
+            serverId,
+            agentId,
+            forceRefresh: true,
+            signal,
+          }),
+        staleTime: 0,
+      }),
+  });
 }
 
 function requireClient(serverId: string) {
@@ -182,7 +209,7 @@ export function useAgentUsage(
 ): AgentUsageView {
   const queryClient = useQueryClient();
   const canReport = useHostReportsUsage(serverId);
-  const queryKey = agentUsageQueryKey(serverId, agentId);
+  const queryKey = useAgentUsageQueryKey(serverId, agentId);
   const query = useFetchQuery({
     queryKey,
     // Consuming the signal cancels the request when the details close, so a reopen sends a new
@@ -242,18 +269,19 @@ export function useReportRefresh(
   agentId?: string,
 ): { refresh: () => void; refreshState: UsageRefresh } {
   const queryClient = useQueryClient();
+  const agentKey = useAgentUsageQueryKey(serverId, agentId);
   const mutation = useMutation({
-    mutationFn: () => getReport(serverId, reportId, true, agentId),
-    onSuccess: (report) => {
-      queryClient.setQueryData<UsageReportEntry[]>(
-        agentId === undefined
-          ? usageReportsQueryKey(serverId)
-          : agentUsageQueryKey(serverId, agentId),
-        (reports) => (reports ? replaceReport(reports, reportId, report) : reports),
+    mutationFn: async (key: QueryKey) => ({
+      key,
+      report: await getReport(serverId, reportId, true, agentId),
+    }),
+    onSuccess: ({ key, report }) => {
+      queryClient.setQueryData<UsageReportEntry[]>(key, (reports) =>
+        reports ? replaceReport(reports, reportId, report) : reports,
       );
     },
   });
   const { mutate } = mutation;
-  const refresh = useCallback(() => mutate(), [mutate]);
+  const refresh = () => mutate(agentId === undefined ? usageReportsQueryKey(serverId) : agentKey);
   return { refresh, refreshState: resolveUsageRefresh(mutation) };
 }

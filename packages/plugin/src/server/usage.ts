@@ -202,3 +202,22 @@ export function hashAccountKey(value: string): string {
 export function unavailable(problem: UsageProblem): UsageReport {
   return { status: "unavailable", problem };
 }
+
+let usageProxy: import("undici").EnvHttpProxyAgent | undefined;
+
+/** Node 22 fetch does not read HTTP(S)_PROXY itself. Limit the dispatcher to quota requests. */
+export const fetchAccountUsage: typeof fetch = async (url, init) => {
+  if (
+    !(
+      process.env.https_proxy ||
+      process.env.HTTPS_PROXY ||
+      process.env.http_proxy ||
+      process.env.HTTP_PROXY
+    )
+  ) {
+    return fetch(url, init);
+  }
+  const { EnvHttpProxyAgent } = await import("undici");
+  usageProxy ??= new EnvHttpProxyAgent();
+  return fetch(url, { ...init, dispatcher: usageProxy } as RequestInit);
+};

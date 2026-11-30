@@ -932,7 +932,10 @@ class PluginAgentClient implements AgentClient {
 
   readonly getCatalogCacheKey?: AgentClient["getCatalogCacheKey"];
 
-  constructor(registration: ProviderRegistration, runtimeSettings?: ProviderRuntimeSettings) {
+  constructor(
+    registration: ProviderRegistration,
+    private readonly runtimeSettings?: ProviderRuntimeSettings,
+  ) {
     this.provider = registration.id;
     this.runtime = new ProviderRuntime(registration, runtimeSettings);
     if (registration.getCatalogCacheKey)
@@ -1073,9 +1076,19 @@ class PluginAgentClient implements AgentClient {
       persistence: input.persistence,
       history: input.history,
     });
-    const session = new PluginAgentSession(this.provider, bridge, () => {
-      this.rootsBySession.delete(bridge.id);
+    const environment = createProviderEnv({
+      runtimeSettings: this.runtimeSettings,
+      overlays: [input.launchContext?.env],
     });
+    const session = new PluginAgentSession(
+      this.provider,
+      bridge,
+      environment,
+      input.config.model,
+      () => {
+        this.rootsBySession.delete(bridge.id);
+      },
+    );
     this.rootsBySession.set(bridge.id, session);
     this.attachPendingChildren();
     return session;
@@ -1134,6 +1147,8 @@ class PluginAgentSession implements AgentSession {
   constructor(
     readonly provider: string,
     private readonly bridge: ProviderRuntimeSession,
+    private readonly environment: Record<string, string>,
+    private readonly initialModel: string | undefined,
     private readonly onClose: () => void,
   ) {
     this.subagentIdsBySession.set(bridge.id, null);
@@ -1144,6 +1159,18 @@ class PluginAgentSession implements AgentSession {
       (entry) => entry.item.type === "notification",
     );
     this.unsubscribe = bridge.onEvent((event) => this.accept(event, true));
+  }
+
+  usageSession() {
+    if (this.closed || this.provider !== "antigravity") return null;
+    const model = this.bridge.config.model ?? this.initialModel;
+    const { HOME, USERPROFILE, PATH } = this.environment;
+    return {
+      sessionKey: JSON.stringify([this.bridge.id, model]),
+      provider: this.provider,
+      model,
+      env: { HOME: HOME ?? "", USERPROFILE: USERPROFILE ?? "", PATH: PATH ?? "" },
+    };
   }
 
   get id(): string {
