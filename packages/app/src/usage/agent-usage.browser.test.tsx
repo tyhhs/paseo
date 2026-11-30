@@ -48,7 +48,7 @@ function renderWindows(windows: UsageWindow[]) {
   act(() => root.render(<AgentUsage serverId="devbox" agentId="captain" refreshable={false} />));
 }
 const week = { id: "weekly", label: "Weekly", usedPct: 42 };
-it("shows both periods on a narrow panel, with zero usage and the reset countdown", () => {
+it("shows both periods on a narrow panel, as remaining quota even under a used-usage preference", () => {
   renderWindows([
     week,
     {
@@ -58,7 +58,7 @@ it("shows both periods on a narrow panel, with zero usage and the reset countdow
       resetsAt: new Date(Date.now() + 9 * 60000).toISOString(),
     },
   ]);
-  expect(container.textContent).toMatch(/5h0%0:09 后重置.*7d42%/);
+  expect(container.textContent).toMatch(/5h剩余 100%0:09 后重置.*7d剩余 58%/);
   expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
 });
 it("shows just the weekly row if the short period is missing or has no reading", () => {
@@ -67,6 +67,14 @@ it("shows just the weekly row if the short period is missing or has no reading",
     expect(within(container).getByText("7d")).toBeTruthy();
     expect(within(container).queryByText("5h")).toBeNull();
   }
+});
+it("keeps a depleted window visible and uses remaining quota for other periods", () => {
+  renderWindows([
+    { id: "five_hour", label: "Session", remainingPct: 0 },
+    { id: "daily", label: "Daily", usedPct: 70 },
+  ]);
+  expect(within(container).getByText("剩余 0%")).toBeTruthy();
+  expect(within(container).getByText("剩余 30%")).toBeTruthy();
 });
 it("allows retry in the interactive details if fetching failed", () => {
   state.view = { kind: "error", message: "network" };

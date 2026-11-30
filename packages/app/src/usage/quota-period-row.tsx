@@ -7,18 +7,9 @@ import { quotaResetTime } from "./conversation-quota";
 import { formatPct } from "./format";
 import { UsageMeter } from "./meter";
 import { displayPercent } from "./model";
-import type { UsageDisplayAs } from "./preferences";
 import type { UsageWindow } from "./types";
 
-export function QuotaPeriodRow({
-  period,
-  window,
-  displayAs,
-}: {
-  period: "5h" | "7d";
-  window: UsageWindow;
-  displayAs: UsageDisplayAs;
-}) {
+export function QuotaPeriodRow({ period, window }: { period: "5h" | "7d"; window: UsageWindow }) {
   const { t, i18n } = useTranslation();
   const [now, setNow] = useState(Date.now);
   const reset = Date.parse(window.resetsAt ?? "");
@@ -27,24 +18,15 @@ export function QuotaPeriodRow({
     setNow(Date.now());
     return subscribeToRelativeTimeTick("minute", () => setNow(Date.now()));
   }, [reset]);
-  const percent = displayPercent(window, displayAs);
+  const percent = displayPercent(window, "remaining");
   if (percent == null || !Number.isFinite(percent)) return null;
-  const formatted = formatPct(percent);
-  const remaining = displayAs === "remaining";
+  const remaining = t("conversationQuota.remaining", { percent: formatPct(percent) });
   const resetTime = quotaResetTime(period, reset, now, i18n.language);
   return (
     <View style={styles.row}>
       <View style={styles.heading}>
         <Text style={styles.badge}>{period}</Text>
-        <Text
-          style={styles.percent}
-          accessibilityLabel={t(
-            remaining ? "conversationQuota.remaining" : "conversationQuota.used",
-            { percent: formatted },
-          )}
-        >
-          {remaining ? t("conversationQuota.remaining", { percent: formatted }) : formatted}
-        </Text>
+        <Text style={styles.percent}>{remaining}</Text>
         {resetTime && (
           <Text style={styles.reset}>{t(resetTime.key, { time: resetTime.time })}</Text>
         )}

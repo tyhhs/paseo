@@ -210,12 +210,11 @@ function CardWindowBar({
   const { togglePin } = display;
   const toggle = useCallback(() => togglePin(pin), [pin, togglePin]);
   const period = compact ? quotaPeriod(window) : null;
-  if (period)
-    return <QuotaPeriodRow period={period} window={window} displayAs={display.displayAs} />;
+  if (period) return <QuotaPeriodRow period={period} window={window} />;
   return (
     <UsageWindowBar
       window={window}
-      displayAs={display.displayAs}
+      displayAs={compact ? "remaining" : display.displayAs}
       pinnable={pinnable}
       pinned={display.isPinned(pin)}
       onTogglePin={toggle}

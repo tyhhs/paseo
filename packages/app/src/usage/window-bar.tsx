@@ -1,10 +1,11 @@
 import { Pin } from "lucide-react-native";
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { usageCopy } from "./copy";
-import { formatDisplayPct, formatResetLabel } from "./format";
+import { formatPct, formatResetLabel } from "./format";
 import { UsageMeter } from "./meter";
 import { displayPercent, usageWindowRowLabel } from "./model";
 import type { UsageDisplayAs } from "./preferences";
@@ -37,6 +38,7 @@ export function UsageWindowBar({
   pinLabel: string;
   pinTestID: string;
 }) {
+  const { t } = useTranslation();
   const shownPct = displayPercent(window, displayAs);
   const tone = windowTone(window);
 
@@ -45,7 +47,11 @@ export function UsageWindowBar({
     ? `runs out ${formatResetLabel(window.runsOutAt)?.replace("resets ", "") ?? ""}`.trim()
     : formatResetLabel(window.resetsAt);
 
-  const value = shownPct != null ? formatDisplayPct(shownPct, displayAs) : "—";
+  const percent = shownPct == null ? null : formatPct(shownPct);
+  const value =
+    percent != null && displayAs === "remaining"
+      ? t("conversationQuota.remaining", { percent })
+      : (percent ?? "—");
   const accessibilityState = useMemo(() => ({ checked: pinned }), [pinned]);
   const content = {
     label: window.label,
