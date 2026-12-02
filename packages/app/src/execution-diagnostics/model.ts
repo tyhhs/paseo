@@ -1,3 +1,4 @@
+import type { ToolCallDetail } from "@getpaseo/protocol/agent-types";
 import type { StreamItem } from "@/types/stream";
 
 export type Diagnosis = "tool" | "test" | "environment" | "auth" | "network" | "syntax" | "turn";
@@ -105,6 +106,58 @@ export function observeExecutions(
   return next;
 }
 
+function diagnosticOutput(detail: ToolCallDetail): string {
+  if (detail.type === "shell") return detail.output ?? "";
+  if (detail.type === "plain_text") return detail.text ?? "";
+  return "";
+}
+
+function executionTiming(
+  detail: ToolCallDetail,
+  observation: Observation | undefined,
+  now: number,
+): Pick<ExecutionRow, "timing" | "durationMs"> {
+  if (detail.type === "fetch" || detail.type === "search") {
+    const reported =
+      detail.durationMs ??
+      (detail.type === "search" && detail.durationSeconds !== undefined
+        ? detail.durationSeconds * 1000
+        : undefined);
+    if (typeof reported === "number" && Number.isFinite(reported) && reported >= 0)
+      return { durationMs: reported, timing: "reported" };
+  }
+  if (observation?.valid)
+    return {
+      durationMs: Math.max(0, (observation.ended ?? now) - observation.started),
+      timing: "observed",
+    };
+  return { durationMs: undefined, timing: "unknown" };
+}
+
+function linkShellRetry(
+  pending: Map<string, ExecutionRow[]>,
+  item: StreamItem,
+  detail: ToolCallDetail,
+  command: string,
+  row: ExecutionRow,
+) {
+  // Exact single shell commands only. Compound commands, missing turns and changed epochs
+  // cannot establish a safe retry relationship. Success is not proof of a code fix.
+  if (detail.type !== "shell" || !item.turnId || /[\n;&|<>]/.test(command) || !command.trim())
+    return;
+  const signature = JSON.stringify([
+    item.timelineCursor?.epoch ?? "legacy",
+    item.turnId,
+    detail.cwd ?? null,
+    command,
+  ]);
+  if (row.status === "failed") pending.set(signature, [...(pending.get(signature) ?? []), row]);
+  else if (row.status === "completed" && detail.exitCode === 0) {
+    for (const failure of pending.get(signature) ?? []) failure.recoveredBy = row.id;
+    pending.delete(signature);
+  }
+}
+
 export function analyzeExecutions(
   items: readonly StreamItem[],
   observations: ReadonlyMap<string, Observation> = new Map(),
@@ -133,12 +186,7 @@ export function analyzeExecutions(
     const data = item.payload.data;
     const detail = data.detail;
     const command = detail.type === "shell" ? detail.command : data.name;
-    const output =
-      detail.type === "shell"
-        ? (detail.output ?? "")
-        : detail.type === "plain_text"
-          ? (detail.text ?? "")
-          : "";
+    const output = diagnosticOutput(detail);
     const exitCode = detail.type === "shell" ? detail.exitCode : undefined;
     const status =
       data.status === "completed" && typeof exitCode === "number" && exitCode !== 0
@@ -148,20 +196,7 @@ export function analyzeExecutions(
       0,
       8000,
     )}${output.length > 8000 ? "\n…\n" + output.slice(-8000) : ""}`.trim();
-    const reported =
-      detail.type === "search" || detail.type === "fetch"
-        ? (detail.durationMs ??
-          (detail.type === "search" && detail.durationSeconds !== undefined
-            ? detail.durationSeconds * 1000
-            : undefined))
-        : undefined;
-    const observed = observations.get(id);
-    const durationMs =
-      typeof reported === "number" && Number.isFinite(reported) && reported >= 0
-        ? reported
-        : observed?.valid
-          ? Math.max(0, (observed.ended ?? now) - observed.started)
-          : undefined;
+    const { durationMs, timing } = executionTiming(detail, observations.get(id), now);
     const row: ExecutionRow = {
       id,
       turnId: item.turnId,
@@ -173,26 +208,11 @@ export function analyzeExecutions(
       status,
       category: category(text),
       durationMs,
-      timing:
-        durationMs === undefined ? "unknown" : reported !== undefined ? "reported" : "observed",
+      timing,
       slow: durationMs !== undefined && durationMs >= 30000,
     };
     rows.push(row);
-    // Exact single shell commands only. Compound commands, missing turns and changed epochs
-    // cannot establish a safe retry relationship. Success is not proof of a code fix.
-    if (detail.type !== "shell" || !item.turnId || /[\n;&|<>]/.test(command) || !command.trim())
-      continue;
-    const signature = JSON.stringify([
-      item.timelineCursor?.epoch ?? "legacy",
-      item.turnId,
-      detail.cwd ?? null,
-      command,
-    ]);
-    if (status === "failed") pending.set(signature, [...(pending.get(signature) ?? []), row]);
-    else if (status === "completed" && exitCode === 0) {
-      for (const failure of pending.get(signature) ?? []) failure.recoveredBy = id;
-      pending.delete(signature);
-    }
+    linkShellRetry(pending, item, detail, command, row);
   }
   return rows;
 }

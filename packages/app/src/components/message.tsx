@@ -430,6 +430,15 @@ function UserMessageImagePill({ image, onOpen, accessibilityLabel }: UserMessage
 
 const MESSAGE_TEXT_DATASET = { messageText: "true" };
 
+function showUserMessageActions(
+  pending: boolean,
+  hasText: boolean,
+  compact: boolean,
+  hovered: boolean,
+) {
+  return !pending && hasText && (compact || isNative || hovered);
+}
+
 export const UserMessage = memo(function UserMessage({
   serverId,
   agentId,
@@ -460,7 +469,7 @@ export const UserMessage = memo(function UserMessage({
   const hasText = visibleMessage.trim().length > 0;
   const hasImages = images.length > 0;
   const hasAttachments = attachments.length > 0;
-  const showTrailingRow = !isPending && hasText && (isCompact || isNative || isHovered);
+  const showTrailingRow = showUserMessageActions(isPending, hasText, isCompact, isHovered);
   const formattedTimestamp = useMemo(
     () => formatMessageTimestamp(new Date(timestamp)),
     [timestamp],

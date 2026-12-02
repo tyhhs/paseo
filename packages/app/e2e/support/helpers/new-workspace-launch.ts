@@ -107,7 +107,9 @@ export async function selectLaunchOption(page: Page, optionId: string): Promise<
 }
 
 export async function selectChatLaunch(page: Page): Promise<void> {
-  await selectLaunchOption(page, "chat");
+  await openLaunchMenu(page);
+  await page.getByTestId("new-workspace-launch-provider-mock").click();
+  await expect(launchMenu(page)).toHaveCount(0);
 }
 
 export async function fillTerminalPrompt(page: Page, text: string): Promise<void> {

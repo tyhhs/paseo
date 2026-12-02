@@ -1012,10 +1012,15 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
       markUpwardInputEvidence();
       if (scrollContainer.scrollTop <= USER_SCROLL_DELTA_EPSILON) {
         rearmHistoryStartFromUserIntent();
+        return;
       }
+      // A live row can commit before the browser delivers the resulting scroll.
+      lastKnownScrollTopRef.current = scrollContainer.scrollTop;
+      stopFollowingOutputFromUserIntent();
     };
     const handleWheel = (event: WheelEvent) => {
       if (
+        !event.defaultPrevented &&
         !event.ctrlKey &&
         event.deltaY < 0 &&
         !canNestedScrollerConsumeUpwardInput(event.target, scrollContainer)
@@ -1024,7 +1029,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!isUpwardViewportScrollKey(event)) {
+      if (event.defaultPrevented || !isUpwardViewportScrollKey(event)) {
         return;
       }
       if (canNestedScrollerConsumeUpwardInput(event.target, scrollContainer)) {
@@ -1099,6 +1104,8 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
       }
       const previousTouchY = lastTouchClientYRef.current;
       if (
+        event.touches.length === 1 &&
+        !event.defaultPrevented &&
         previousTouchY !== null &&
         touch.clientY > previousTouchY + 1 &&
         !canNestedScrollerConsumeUpwardInput(event.target, scrollContainer)
@@ -1148,6 +1155,7 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
     isActive,
     markUpwardInputEvidence,
     rearmHistoryStartFromUserIntent,
+    stopFollowingOutputFromUserIntent,
   ]);
 
   useEffect(() => {

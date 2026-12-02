@@ -458,6 +458,13 @@ export const fr: TranslationResources = {
       invalid: "Choisissez un message de 1 à 40 000 caractères.",
     },
     turnFooter: {
+      changes: "Voir les modifications du tour",
+      beforeChange: "Avant modification",
+      afterChange: "Contenu enregistré après modification",
+      pathOnly: "Seul le chemin du fichier a été enregistré.",
+      partialDiff: "Les modifications sont volumineuses. Seule la partie enregistrée est affichée.",
+      previousPage: "Page précédente",
+      nextPage: "Page suivante",
       workedFor: "A travaillé pendant {{duration}}",
     },
     compaction: {

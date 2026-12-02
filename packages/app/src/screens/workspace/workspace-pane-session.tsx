@@ -470,12 +470,15 @@ function usePaneTeam({
   const member = team?.members.find(
     (entry) => entry.serverId === pane.serverId && entry.agentId === agentId,
   );
-  const joinBlocked =
-    (!conversation && !hasSplit && !team?.members.length) ||
-    Boolean(team?.status && team.status !== "active") ||
-    Boolean(conversation && (conversation.id !== team?.sessionId || !memberPaneId)) ||
-    Boolean(conversation?.endedAt) ||
-    Boolean(conversation && !isRoot && !team?.captainId);
+  const joinBlocked = useMemo(
+    () =>
+      (!conversation && !hasSplit && !team?.members.length) ||
+      Boolean(team?.status && team.status !== "active") ||
+      Boolean(conversation && (conversation.id !== team?.sessionId || !memberPaneId)) ||
+      Boolean(conversation?.endedAt) ||
+      Boolean(conversation && !isRoot && !team?.captainId),
+    [conversation, hasSplit, isRoot, memberPaneId, team],
+  );
   useEffect(() => {
     if (
       joinBlocked ||

@@ -42,6 +42,10 @@ interface SidebarHeaderRowProps {
   rowRef?: Ref<View>;
 }
 
+function renderTrailing(trailing: ReactNode, keys: ShortcutKey[][] | null, hovered: boolean) {
+  return trailing ?? (keys && hovered ? <Shortcut chord={keys} /> : null);
+}
+
 export function SidebarHeaderRow({
   icon,
   label,
@@ -62,10 +66,7 @@ export function SidebarHeaderRow({
   const isHighlighted = isHovered || isActive;
   const iconSize = variant === "header" ? "md" : "sm";
 
-  let right = trailing ?? null;
-  if (right === null && shortcutKeys && isHovered) {
-    right = <Shortcut chord={shortcutKeys} />;
-  }
+  const right = renderTrailing(trailing, shortcutKeys, isHovered);
 
   if (rail)
     return (

@@ -453,6 +453,13 @@ export const ru: TranslationResources = {
       invalid: "Выберите текстовое сообщение длиной от 1 до 40 000 символов.",
     },
     turnFooter: {
+      changes: "Изменения за этот ход",
+      beforeChange: "До правки",
+      afterChange: "Содержимое после правки",
+      pathOnly: "Записан только путь к файлу.",
+      partialDiff: "Изменений много. Показана сохранённая часть.",
+      previousPage: "Предыдущая страница",
+      nextPage: "Следующая страница",
       workedFor: "Время работы: {{duration}}",
     },
     compaction: {

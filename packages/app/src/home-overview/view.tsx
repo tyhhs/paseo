@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { ChoiceButton } from "@/components/ui/choice-button";
+import { useCallback, useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
@@ -43,6 +44,19 @@ export function HomeOverviewView({
   const finished = sessions.filter(
     (row) => row.state === "finished" && row.agent.requiresAttention,
   ).length;
+  const renderSession = useCallback(
+    ({ item }: { item: HomeSession }) => <SessionRow row={item} openSession={openSession} />,
+    [openSession],
+  );
+  const empty = useMemo(
+    () =>
+      !loading ? (
+        <Text style={styles.empty}>
+          {t(hosts.length ? "homeOverview.empty" : "homeOverview.noHosts")}
+        </Text>
+      ) : null,
+    [loading, hosts.length, t],
+  );
   return (
     <View style={styles.body} testID="home-overview">
       <View style={styles.intro}>
@@ -51,43 +65,30 @@ export function HomeOverviewView({
         <Text style={styles.text}>{t("homeOverview.summary", { waiting, running, finished })}</Text>
       </View>
       <View style={styles.controls}>
-        <Button
-          size="sm"
-          variant={filter === "active" ? "secondary" : "ghost"}
-          accessibilityState={{ selected: filter === "active" }}
-          onPress={() => setFilter("active")}
-        >
+        <ChoiceButton size="sm" value="active" selected={filter === "active"} onChoose={setFilter}>
           {t("homeOverview.active")}
-        </Button>
-        <Button
-          size="sm"
-          variant={filter === "all" ? "secondary" : "ghost"}
-          accessibilityState={{ selected: filter === "all" }}
-          onPress={() => setFilter("all")}
-        >
+        </ChoiceButton>
+        <ChoiceButton size="sm" value="all" selected={filter === "all"} onChoose={setFilter}>
           {t("homeOverview.all")}
-        </Button>
+        </ChoiceButton>
         <Button size="sm" variant="ghost" onPress={refresh}>
           {t("homeOverview.refresh")}
         </Button>
       </View>
       <View style={styles.controls}>
-        <Button
-          size="xs"
-          variant={host === null ? "secondary" : "ghost"}
-          onPress={() => setHost(null)}
-        >
+        <ChoiceButton size="xs" value={null} selected={host === null} onChoose={setHost}>
           {t("homeOverview.allHosts")}
-        </Button>
+        </ChoiceButton>
         {hosts.map((item) => (
-          <Button
+          <ChoiceButton
             key={item.serverId}
             size="xs"
-            variant={host === item.serverId ? "secondary" : "ghost"}
-            onPress={() => setHost(item.serverId)}
+            value={item.serverId}
+            selected={host === item.serverId}
+            onChoose={setHost}
           >
             {item.label}
-          </Button>
+          </ChoiceButton>
         ))}
       </View>
       {hosts
@@ -109,49 +110,66 @@ export function HomeOverviewView({
       <FlatList
         data={rows}
         style={styles.list}
-        keyExtractor={(row) => JSON.stringify([row.agent.serverId, row.agent.id])}
+        keyExtractor={sessionKey}
         initialNumToRender={15}
         windowSize={5}
-        ListEmptyComponent={
-          !loading ? (
-            <Text style={styles.empty}>
-              {t(hosts.length ? "homeOverview.empty" : "homeOverview.noHosts")}
-            </Text>
-          ) : null
-        }
-        renderItem={({ item: row }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${row.agent.serverLabel} · ${row.agent.title || row.agent.id} · ${t(`homeOverview.state.${row.state}`)}`}
-            onPress={() => openSession(row.agent.serverId, row.agent.id)}
-            style={({ hovered }) => [styles.row, hovered && styles.hover]}
-          >
-            <View style={styles.rowTop}>
-              <Text style={styles.title} numberOfLines={1}>
-                {row.agent.title || row.agent.id}
-              </Text>
-              <Text
-                style={[
-                  styles.status,
-                  (row.state === "waiting" || row.state === "failed") && styles.attention,
-                ]}
-              >
-                {t(`homeOverview.state.${row.state}`)}
-              </Text>
-            </View>
-            <Text style={styles.hint} numberOfLines={1}>
-              {row.agent.serverLabel} · {row.agent.provider} · {row.agent.cwd}
-            </Text>
-            <Text style={styles.hint}>
-              {t("homeOverview.lastActivity")} {row.agent.lastActivityAt.toLocaleTimeString()} ·{" "}
-              {row.agent.id.slice(0, 8)}
-            </Text>
-          </Pressable>
-        )}
+        ListEmptyComponent={empty}
+        renderItem={renderSession}
       />
     </View>
   );
 }
+function sessionKey(row: HomeSession) {
+  return JSON.stringify([row.agent.serverId, row.agent.id]);
+}
+
+function sessionRowStyle({ hovered }: { hovered?: boolean }) {
+  return [styles.row, hovered && styles.hover];
+}
+
+function SessionRow({
+  row,
+  openSession,
+}: {
+  row: HomeSession;
+  openSession: (serverId: string, agentId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const open = useCallback(
+    () => openSession(row.agent.serverId, row.agent.id),
+    [row.agent.serverId, row.agent.id, openSession],
+  );
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${row.agent.serverLabel} · ${row.agent.title || row.agent.id} · ${t(`homeOverview.state.${row.state}`)}`}
+      onPress={open}
+      style={sessionRowStyle}
+    >
+      <View style={styles.rowTop}>
+        <Text style={styles.title} numberOfLines={1}>
+          {row.agent.title || row.agent.id}
+        </Text>
+        <Text
+          style={[
+            styles.status,
+            (row.state === "waiting" || row.state === "failed") && styles.attention,
+          ]}
+        >
+          {t(`homeOverview.state.${row.state}`)}
+        </Text>
+      </View>
+      <Text style={styles.hint} numberOfLines={1}>
+        {row.agent.serverLabel} · {row.agent.provider} · {row.agent.cwd}
+      </Text>
+      <Text style={styles.hint}>
+        {t("homeOverview.lastActivity")} {row.agent.lastActivityAt.toLocaleTimeString()} ·{" "}
+        {row.agent.id.slice(0, 8)}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create((theme) => ({
   body: { flex: 1, padding: 24, gap: 12, backgroundColor: theme.colors.surface0 },
   intro: { gap: 8 },

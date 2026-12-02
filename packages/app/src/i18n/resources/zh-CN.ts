@@ -877,6 +877,13 @@ export const zhCN: TranslationResources = {
       invalid: "请选择有正文且不超过 40,000 个字符的消息。",
     },
     turnFooter: {
+      changes: "查看本轮改动",
+      beforeChange: "修改前",
+      afterChange: "修改后记录的内容",
+      pathOnly: "此次编辑只记录了文件路径。",
+      partialDiff: "改动较大，仅显示已记录的部分。",
+      previousPage: "上一页",
+      nextPage: "下一页",
       workedFor: "工作了 {{duration}}",
     },
     compaction: {

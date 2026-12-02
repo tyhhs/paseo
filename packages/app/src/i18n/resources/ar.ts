@@ -449,6 +449,13 @@ export const ar: TranslationResources = {
       invalid: "اختر رسالة نصية يتراوح طولها بين حرف واحد و40,000 حرف.",
     },
     turnFooter: {
+      changes: "عرض تغييرات الجولة",
+      beforeChange: "قبل التعديل",
+      afterChange: "المحتوى المسجل بعد التعديل",
+      pathOnly: "سُجّل مسار الملف فقط.",
+      partialDiff: "التغييرات كبيرة. يُعرض الجزء المسجل فقط.",
+      previousPage: "الصفحة السابقة",
+      nextPage: "الصفحة التالية",
       workedFor: "عمل لمدة {{duration}}",
     },
     compaction: {

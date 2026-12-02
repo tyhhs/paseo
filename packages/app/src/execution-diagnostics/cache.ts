@@ -20,6 +20,32 @@ interface RecordState {
   epoch: string | undefined;
   liveRows: Set<string>;
 }
+function mergeDiagnosticRows(
+  old: RecordState | undefined,
+  analyzed: ExecutionRow[],
+  live: boolean,
+  maxRows: number,
+) {
+  const merged = new Map(old?.value.rows.map((row) => [row.id, row]));
+  // A live window may evict old history. Retain bounded completed evidence, but never
+  // leave vanished running rows looking continuously observed.
+  if (live && old) {
+    const ids = new Set(analyzed.map((row) => row.id));
+    for (const row of old.value.rows)
+      if (row.status === "running" && old.liveRows.has(row.id) && !ids.has(row.id))
+        merged.delete(row.id);
+  }
+  for (const row of analyzed)
+    merged.set(row.id, {
+      ...row,
+      command: row.command.slice(0, 500),
+      evidence: row.evidence.slice(-1000),
+    });
+  return Array.from(merged.values())
+    .sort((a, b) => (a.occurredAt ?? 0) - (b.occurredAt ?? 0))
+    .slice(-maxRows);
+}
+
 export const sessionKey = (serverId: string, agentId: string) =>
   JSON.stringify([serverId, agentId]);
 
@@ -74,24 +100,7 @@ export class DiagnosticCache {
       ? observeExecutions(items, old?.observations ?? new Map(), options.now, options.connected)
       : (old?.observations ?? new Map<string, Observation>());
     const analyzed = analyzeExecutions(items, observations, options.now);
-    const merged = new Map(old?.value.rows.map((row) => [row.id, row]));
-    // A live window may evict old history. Retain bounded completed evidence, but never
-    // leave vanished running rows looking continuously observed.
-    if (options.live && old) {
-      const ids = new Set(analyzed.map((row) => row.id));
-      for (const row of old.value.rows)
-        if (row.status === "running" && old.liveRows.has(row.id) && !ids.has(row.id))
-          merged.delete(row.id);
-    }
-    for (const row of analyzed)
-      merged.set(row.id, {
-        ...row,
-        command: row.command.slice(0, 500),
-        evidence: row.evidence.slice(-1000),
-      });
-    const rows = Array.from(merged.values())
-      .sort((a, b) => (a.occurredAt ?? 0) - (b.occurredAt ?? 0))
-      .slice(-this.maxRows);
+    const rows = mergeDiagnosticRows(old, analyzed, options.live, this.maxRows);
     const value: SessionDiagnostic = {
       serverId,
       agentId,

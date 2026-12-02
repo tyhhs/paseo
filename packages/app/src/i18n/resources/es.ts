@@ -507,6 +507,13 @@ export const es: TranslationResources = {
       invalid: "Elige un mensaje de texto de entre 1 y 40.000 caracteres.",
     },
     turnFooter: {
+      changes: "Ver cambios del turno",
+      beforeChange: "Antes de editar",
+      afterChange: "Contenido registrado tras la edición",
+      pathOnly: "Solo se registró la ruta del archivo.",
+      partialDiff: "Los cambios son extensos. Se muestra la parte registrada.",
+      previousPage: "Página anterior",
+      nextPage: "Página siguiente",
       workedFor: "Trabajó durante {{duration}}",
     },
     compaction: {

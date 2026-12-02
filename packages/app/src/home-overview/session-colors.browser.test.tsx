@@ -16,7 +16,6 @@ vi.mock("@/stores/workspace-layout-store", () => ({
   ) => selector({ activeConversationByWorkspace: {} }),
   collectAllTabs: () => [],
 }));
-vi.mock("@/stores/conversation-layout", () => ({ conversationTarget: () => null }));
 vi.mock("expo-router", () => ({ router: { push: vi.fn(), replace: vi.fn() } }));
 vi.mock("@/runtime/host-runtime", () => ({
   useHostRuntimeClient: () => null,

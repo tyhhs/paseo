@@ -135,6 +135,8 @@ function resolveAuxiliaryTurnFooter(input: StreamLayoutInput): TurnFooterHost | 
     strategy: input.strategy,
     items: footerItems,
     startIndex: latestIndex,
+    boundaryAboveItems: input.liveHead.length ? input.history : null,
+    boundaryAboveIndex: input.strategy.getLatestItemIndex(input.history),
   });
   if (!assistant) {
     return null;

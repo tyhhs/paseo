@@ -1,6 +1,7 @@
+import type { Theme } from "@/styles/theme";
 import { Text, View } from "react-native";
 import { Folder, GitBranch, Globe } from "lucide-react-native";
-import { StyleSheet, useUnistyles } from "react-native-unistyles";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { HostStatusDot } from "@/components/host-status-dot";
 import type { SidebarProjectEntry } from "@/hooks/use-sidebar-workspaces-list";
@@ -8,6 +9,11 @@ import { useHosts, useHostRuntimeConnectionStatus } from "@/runtime/host-runtime
 import { useSessionStore } from "@/stores/session-store";
 import { useWorkspaceLayoutStore } from "@/stores/workspace-layout-store";
 import { selectSidebarConversations } from "./sidebar-conversation-list";
+
+const mutedIcon = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+const ThemedFolder = withUnistyles(Folder, mutedIcon);
+const ThemedGlobe = withUnistyles(Globe, mutedIcon);
+const ThemedGitBranch = withUnistyles(GitBranch, mutedIcon);
 
 export function ProjectHoverDetails({
   project,
@@ -34,7 +40,6 @@ function ProjectHostDetails({
   host: SidebarProjectEntry["hosts"][number];
 }) {
   const { t } = useTranslation();
-  const { theme } = useUnistyles();
   const { serverId, iconWorkingDir } = host;
   const label = useHosts().find((h) => h.serverId === serverId)?.label ?? serverId;
   const status = useHostRuntimeConnectionStatus(serverId);
@@ -62,11 +67,10 @@ function ProjectHostDetails({
       rootWorkspace &&
       s.sessions[serverId]?.workspaces.get(rootWorkspace.workspaceId)?.gitRuntime?.currentBranch,
   );
-  const color = theme.colors.foregroundMuted;
   return (
     <View style={styles.host}>
       <View style={styles.row}>
-        <Globe size={15} color={color} />
+        <ThemedGlobe size={15} />
         <Text style={styles.text}>
           {label} · {t("sidebar.project.chatCount", { count })}
         </Text>
@@ -77,13 +81,13 @@ function ProjectHostDetails({
       </View>
       {branch && (
         <View style={styles.row}>
-          <GitBranch size={15} color={color} />
+          <ThemedGitBranch size={15} />
           <Text style={styles.text}>{branch}</Text>
         </View>
       )}
       {iconWorkingDir && (
         <View style={styles.row}>
-          <Folder size={15} color={color} />
+          <ThemedFolder size={15} />
           <Text selectable style={styles.text}>
             {iconWorkingDir}
           </Text>

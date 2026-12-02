@@ -73,6 +73,8 @@ test("opens a Mermaid diagram fullscreen and closes it again", async ({ page }) 
   }
 });
 
+const readScrollTop = (el: Element) => el.scrollTop;
+
 test.describe("mobile inline diagrams", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -110,7 +112,7 @@ test.describe("mobile inline diagrams", () => {
             { x, y },
           ),
         ).toBe(true);
-        const before = await timeline.evaluate((el) => el.scrollTop);
+        const before = await timeline.evaluate(readScrollTop);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
         for (let step = 1; step <= 6; step++) {
           await cdp.send("Input.dispatchTouchEvent", {
@@ -120,7 +122,7 @@ test.describe("mobile inline diagrams", () => {
         }
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await expect
-          .poll(async () => (before - (await timeline.evaluate((el) => el.scrollTop))) * direction)
+          .poll(async () => (before - (await timeline.evaluate(readScrollTop))) * direction)
           .toBeGreaterThan(24);
       }
     } finally {

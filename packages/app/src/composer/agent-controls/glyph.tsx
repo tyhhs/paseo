@@ -1,6 +1,7 @@
 import type { AgentFeature } from "@getpaseo/protocol/agent-types";
 import { Zap } from "lucide-react-native";
-import { useUnistyles } from "react-native-unistyles";
+import type { Theme } from "@/styles/theme";
+import { withUnistyles } from "react-native-unistyles";
 import { isFeatureActive } from "./utils";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -18,6 +19,13 @@ export function ComposerToolbarGlyph({ children, size }: { children: ReactNode; 
   );
 }
 
+const ThemedZap = withUnistyles(Zap);
+const activeGlyph = (theme: Theme) => ({
+  color: theme.colors.palette.blue[400],
+  fill: theme.colors.palette.blue[400],
+});
+const idleGlyph = (theme: Theme) => ({ color: theme.colors.foregroundMuted, fill: "none" });
+
 export function ComposerSpeedGlyph({
   speed,
   indicator = false,
@@ -25,17 +33,9 @@ export function ComposerSpeedGlyph({
   speed?: AgentFeature;
   indicator?: boolean;
 }) {
-  const { theme } = useUnistyles();
   const active = speed && isFeatureActive(speed);
   if (indicator && !active) return null;
-  const accent = theme.colors.palette.blue[400];
-  return (
-    <Zap
-      size={indicator ? 14 : 16}
-      color={active ? accent : theme.colors.foregroundMuted}
-      fill={active ? accent : "none"}
-    />
-  );
+  return <ThemedZap size={indicator ? 14 : 16} uniProps={active ? activeGlyph : idleGlyph} />;
 }
 
 const styles = StyleSheet.create({

@@ -3179,6 +3179,63 @@ describe("Codex app-server provider", () => {
     ]);
   });
 
+  test("records only the final native diff for its owning turn", () => {
+    const session = createSession();
+    const events: AgentStreamEvent[] = [];
+    session.subscribe((event) => events.push(event));
+    function notify(method: string, params: Record<string, unknown>) {
+      asInternals(session).handleNotification(method, { threadId: "test-thread", ...params });
+    }
+    for (const id of ["one", "two", "three"]) {
+      notify("turn/started", { turn: { id } });
+      if (id !== "three") {
+        notify("turn/diff/updated", { turnId: id, diff: "intermediate" });
+        notify("turn/diff/updated", { turnId: id, diff: id === "one" ? "final" : "" });
+        notify("turn/diff/updated", { turnId: "late", diff: "stale" });
+      }
+      notify("turn/completed", { turn: { id, status: "completed" } });
+    }
+    expect(
+      events.flatMap((event) =>
+        event.type === "timeline" && event.item.type === "plugin" ? [event.item] : [],
+      ),
+    ).toEqual([
+      {
+        type: "plugin",
+        id: "one",
+        pluginId: "paseo",
+        kind: "turn-changes",
+        version: 1,
+        data: { diff: "final", truncated: false },
+      },
+    ]);
+  });
+
+  test("persists a large cumulative diff without exceeding the timeline payload limit", () => {
+    const session = createSession();
+    const chunks: { diff: string; part: number; last: boolean }[] = [];
+    session.subscribe((event) => {
+      if (event.type === "timeline" && event.item.type === "plugin") {
+        expect(Buffer.byteLength(JSON.stringify(event.item.data))).toBeLessThanOrEqual(64 * 1024);
+        chunks.push(event.item.data as (typeof chunks)[number]);
+      }
+    });
+    const native = asInternals(session);
+    const diff = "+\t中文🟢\n".repeat(20000);
+    native.handleNotification("turn/started", { turn: { id: "native" } });
+    native.handleNotification("codex/event/turn_diff", {
+      msg: { type: "turn_diff", turn_id: "native", unified_diff: diff },
+    });
+    native.handleNotification("turn/completed", { turn: { id: "native", status: "completed" } });
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.map((chunk) => chunk.diff).join("")).toBe(diff);
+    expect(
+      chunks.every(
+        (chunk, index) => chunk.part === index && chunk.last === (index === chunks.length - 1),
+      ),
+    ).toBe(true);
+  });
+
   test("converts Codex collab agent notifications through the normal timeline path", () => {
     const session = createSession();
     const events: AgentStreamEvent[] = [];

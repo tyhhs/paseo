@@ -44,6 +44,12 @@ export function parseQuota(output: string, group: string): UsageReport {
       });
 }
 
+function quotaGroup(model: string) {
+  if (model.startsWith("gemini-")) return "Gemini Models";
+  if (/^(claude-|gpt-)/.test(model)) return "Claude and GPT models";
+  return null;
+}
+
 export const antigravityQuota: UsageSourceRegistration = {
   id: "antigravity",
   label: "Antigravity",
@@ -52,11 +58,7 @@ export const antigravityQuota: UsageSourceRegistration = {
   async discover(scope) {
     if (scope.kind !== "session" || scope.provider !== "antigravity") return [];
     const model = scope.model?.toLowerCase() ?? "";
-    const group = model.startsWith("gemini-")
-      ? "Gemini Models"
-      : /^(claude-|gpt-)/.test(model)
-        ? "Claude and GPT models"
-        : null;
+    const group = quotaGroup(model);
     if (!group) return [];
     const home = scope.env.HOME || scope.env.USERPROFILE || homedir();
     const path = scope.env.PATH || process.env.PATH || "";

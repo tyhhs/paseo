@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { UsageCard } from "./card";
@@ -24,35 +25,41 @@ export function AgentUsage({
   const { t } = useTranslation();
   const view = useAgentUsage(serverId, agentId, { poll: true });
   const retry = useRetryAgentUsage(serverId, agentId);
+  const { mutate } = retry;
+  const handleRetry = useCallback(() => mutate(), [mutate]);
   if (view.kind === "none") return null;
+  let content;
+  if (view.kind === "ready") {
+    content = (
+      <AgentUsageCards
+        serverId={serverId}
+        agentId={agentId}
+        reports={view.reports}
+        refreshable={refreshable}
+      />
+    );
+  } else if (view.kind === "error" && refreshable) {
+    content = (
+      <>
+        <Text style={styles.message}>{view.message}</Text>
+        <Pressable accessibilityRole="button" disabled={retry.isPending} onPress={handleRetry}>
+          <Text style={styles.message}>
+            {t(retry.isPending ? "conversationQuota.loading" : "conversationQuota.retry")}
+          </Text>
+        </Pressable>
+      </>
+    );
+  } else {
+    content = (
+      <Text style={styles.message}>
+        {view.kind === "loading" ? t("conversationQuota.loading") : view.message}
+      </Text>
+    );
+  }
   return (
     <>
       <View style={styles.divider} />
-      {view.kind === "ready" ? (
-        <AgentUsageCards
-          serverId={serverId}
-          agentId={agentId}
-          reports={view.reports}
-          refreshable={refreshable}
-        />
-      ) : view.kind === "error" && refreshable ? (
-        <>
-          <Text style={styles.message}>{view.message}</Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={retry.isPending}
-            onPress={() => retry.mutate()}
-          >
-            <Text style={styles.message}>
-              {t(retry.isPending ? "conversationQuota.loading" : "conversationQuota.retry")}
-            </Text>
-          </Pressable>
-        </>
-      ) : (
-        <Text style={styles.message}>
-          {view.kind === "loading" ? t("conversationQuota.loading") : view.message}
-        </Text>
-      )}
+      {content}
     </>
   );
 }

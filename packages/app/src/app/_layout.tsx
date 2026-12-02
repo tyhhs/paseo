@@ -463,6 +463,10 @@ interface AppContainerProps {
 
 const WINDOW_SIDEBAR_TOGGLE_HORIZONTAL_PADDING = 12;
 
+function showDesktopRail(compact: boolean, focused: boolean, chromeOrSettings: boolean) {
+  return getIsElectronMac() && !compact && !focused && chromeOrSettings;
+}
+
 function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppContainerProps) {
   const keyboardActionDispatcher = useKeyboardActionDispatcher();
   const daemons = useHosts();
@@ -524,11 +528,11 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
   const appContentMinimumWidth = resolveDesktopAppContentMinimum({
     isSettingsRoute: pathname.includes("/settings"),
   });
-  const navigationRailVisible =
-    getIsElectronMac() &&
-    !isCompactLayout &&
-    !isWorkspaceFocusModeEnabled &&
-    (chromeEnabled || pathname.startsWith("/settings"));
+  const navigationRailVisible = showDesktopRail(
+    isCompactLayout,
+    isWorkspaceFocusModeEnabled,
+    keyboardShortcutsEnabled,
+  );
   const desktopSidebarMounted = hasMountedDesktopSidebar && !isWorkspaceFocusModeEnabled;
   const desktopSidebarVisible = resolveDesktopSidebarVisibility({
     chromeEnabled,

@@ -5,9 +5,12 @@ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { test, expect } from "../support/fixtures";
 import { seedModelProvider } from "../support/helpers/agent-profiles";
 import { connectDaemonClient } from "../support/helpers/daemon-client-loader";
+import { submitMessage } from "../support/helpers/composer";
+import { openLaunchMenu, launchTrigger } from "../support/helpers/new-workspace-launch";
 import { gotoWorkspace } from "../support/helpers/launcher";
 import {
   openGlobalNewWorkspaceComposer,
+  openNewWorkspaceComposer,
   submitNewWorkspaceEmpty,
   submitNewWorkspacePrompt,
 } from "../support/helpers/new-workspace";
@@ -104,6 +107,44 @@ for (const hostStatus of ["ready", "unavailable"] as const) {
       await provider.restore();
       await workspace.cleanup();
       await rm(binDir, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const empty of [false, true]) {
+  test(`uses the selected project workspace agent with ${
+    empty ? "a deferred" : "an immediate"
+  } first message`, async ({ page }) => {
+    const workspace = await seedWorkspace({ repoPrefix: "agent-choice-" });
+    const provider = await seedModelProvider({
+      id: PROVIDER,
+      label: "Model memory diagnostic",
+      extends: "pi",
+      command: [process.execPath, path.resolve("e2e/fixtures/fake-pi-rpc.mjs")],
+      models: [{ id: MODEL, label: LABEL, description: "Workspace agent selection test" }],
+    });
+    const client = await connectDaemonClient<DaemonClient>({
+      clientIdPrefix: "agent-choice",
+    });
+    try {
+      await gotoWorkspace(page, workspace.workspaceId);
+      await waitForSidebarHydration(page);
+      await openNewWorkspaceComposer(page, workspace);
+      await openLaunchMenu(page);
+      await page.getByTestId(`new-workspace-launch-provider-${PROVIDER}`).click();
+      await expect(launchTrigger(page)).toContainText("Model memory diagnostic");
+      if (empty) {
+        await submitNewWorkspaceEmpty(page);
+        await expect(page).toHaveURL(/\/workspace\//);
+        await submitMessage(page, "First message in the new workspace");
+      } else {
+        await submitNewWorkspacePrompt(page, "First message in the new workspace");
+      }
+      await expectCreatedModelAgents(page, client, PROVIDER, MODEL, 1);
+    } finally {
+      await client.close();
+      await provider.restore();
+      await workspace.cleanup();
     }
   });
 }

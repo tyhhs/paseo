@@ -41,22 +41,28 @@ const team: WorkspaceTeam = {
   tasks: [],
 };
 const text = "之前的结论\n\n**请复核** @Tester";
+const createToast = () => ({ show: vi.fn(), error: vi.fn(), copied: vi.fn() });
+const getContent = () => text;
+function createTeamContext(
+  execute: WorkspaceTeamContextValue["execute"],
+): WorkspaceTeamContextValue {
+  return {
+    team,
+    supportsGroups: true,
+    ownerServerId: "host",
+    workspaceId: "project",
+    error: null,
+    execute,
+  };
+}
 function mount(execute: WorkspaceTeamContextValue["execute"], agentId = sender.agentId) {
-  const toast = { show: vi.fn(), error: vi.fn(), copied: vi.fn() };
+  const toast = createToast();
+  const context = createTeamContext(execute);
   render(
     <ToastApiProvider api={toast}>
-      <WorkspaceTeamProvider
-        value={{
-          team,
-          supportsGroups: true,
-          ownerServerId: "host",
-          workspaceId: "project",
-          error: null,
-          execute,
-        }}
-      >
+      <WorkspaceTeamProvider value={context}>
         <TeamMessageForwardProvider serverId="host" agentId={agentId}>
-          <TeamMessageForwardButton getContent={() => text} />
+          <TeamMessageForwardButton getContent={getContent} />
         </TeamMessageForwardProvider>
       </WorkspaceTeamProvider>
     </ToastApiProvider>,

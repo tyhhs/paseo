@@ -454,6 +454,13 @@ export const ja: TranslationResources = {
       invalid: "1〜40,000 文字のメッセージを選択してください。",
     },
     turnFooter: {
+      changes: "このターンの変更を表示",
+      beforeChange: "編集前",
+      afterChange: "編集後に記録された内容",
+      pathOnly: "ファイルパスのみ記録されています。",
+      partialDiff: "差分が大きいため、記録された部分を表示します。",
+      previousPage: "前のページ",
+      nextPage: "次のページ",
       workedFor: "作業時間 {{duration}}",
     },
     compaction: {

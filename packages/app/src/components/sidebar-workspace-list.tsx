@@ -61,6 +61,7 @@ import { useHostFeatureMap } from "@/runtime/host-features";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useProjectIcons } from "@/projects/icons";
 import {
+  buildNewWorkspaceRoute,
   buildProjectSettingsRoute,
   parseHostWorkspaceRouteFromPathname,
 } from "@/utils/host-routes";
@@ -415,6 +416,7 @@ function ProjectRowTrailingActions({
   projectPath,
   isHovered,
   isMobileBreakpoint,
+  onNewWorkspace,
   onNewConversation,
   onRemoveProject,
   removeProjectStatus,
@@ -427,6 +429,7 @@ function ProjectRowTrailingActions({
   projectPath: string;
   isHovered: boolean;
   isMobileBreakpoint: boolean;
+  onNewWorkspace: () => void;
   onNewConversation: () => void;
   onRemoveProject?: () => void;
   removeProjectStatus: "idle" | "pending" | "success";
@@ -435,9 +438,9 @@ function ProjectRowTrailingActions({
   return (
     <View style={styles.projectTrailingActions}>
       {worktreeTarget ? (
-        <NewConversationButton
+        <NewWorkspaceButton
           displayName={displayName}
-          onPress={onNewConversation}
+          onPress={onNewWorkspace}
           visible={actionsVisible || emptyProject}
           testID={`sidebar-project-new-worktree-${projectViewKey}`}
         />
@@ -451,6 +454,7 @@ function ProjectRowTrailingActions({
             projectViewKey={projectViewKey}
             settingsTarget={settingsTarget}
             projectPath={projectPath}
+            onNewConversation={worktreeTarget ? onNewConversation : undefined}
             onRemoveProject={onRemoveProject}
             removeProjectStatus={removeProjectStatus}
           />
@@ -479,12 +483,14 @@ function ProjectKebabMenu({
   projectViewKey,
   settingsTarget,
   projectPath,
+  onNewConversation,
   onRemoveProject,
   removeProjectStatus,
 }: {
   projectViewKey: string;
   settingsTarget: { serverId: string; projectId: string } | null;
   projectPath: string;
+  onNewConversation?: () => void;
   onRemoveProject: () => void;
   removeProjectStatus: "idle" | "pending" | "success";
 }) {
@@ -506,6 +512,7 @@ function ProjectKebabMenu({
           projectViewKey={projectViewKey}
           settingsTarget={settingsTarget}
           projectPath={projectPath}
+          onNewConversation={onNewConversation}
           onRemoveProject={onRemoveProject}
           removeProjectStatus={removeProjectStatus}
         />
@@ -534,6 +541,7 @@ function ProjectMenuItems({
   projectViewKey,
   settingsTarget,
   projectPath,
+  onNewConversation,
   onRemoveProject,
   removeProjectStatus,
 }: {
@@ -541,6 +549,7 @@ function ProjectMenuItems({
   projectViewKey: string;
   settingsTarget: { serverId: string; projectId: string } | null;
   projectPath: string;
+  onNewConversation?: () => void;
   onRemoveProject: () => void;
   removeProjectStatus: "idle" | "pending" | "success";
 }) {
@@ -564,6 +573,15 @@ function ProjectMenuItems({
 
   return (
     <>
+      {onNewConversation ? (
+        <ProjectMenuItem
+          surface={surface}
+          testID={`sidebar-project-menu-new-conversation-${projectViewKey}`}
+          onSelect={onNewConversation}
+        >
+          {t("conversation.new")}
+        </ProjectMenuItem>
+      ) : null}
       {settingsTarget ? (
         <ProjectMenuItem
           surface={surface}
@@ -707,7 +725,7 @@ function WorkspaceRowRightGroup({
   );
 }
 
-function NewConversationButton({
+function NewWorkspaceButton({
   displayName,
   onPress,
   visible,
@@ -748,7 +766,7 @@ function NewConversationButton({
             onPress={handlePress}
             disabled={loading}
             accessibilityRole="button"
-            accessibilityLabel={`${t("conversation.new")} · ${displayName}`}
+            accessibilityLabel={`${t("workspaceSetup.title")} · ${displayName}`}
             testID={testID}
           >
             {({ hovered, pressed }) =>
@@ -767,7 +785,7 @@ function NewConversationButton({
         </TooltipTrigger>
         <TooltipContent side="bottom" align="center" offset={8}>
           <View style={styles.projectActionTooltipRow}>
-            <Text style={styles.projectActionTooltipText}>{t("conversation.new")}</Text>
+            <Text style={styles.projectActionTooltipText}>{t("workspaceSetup.title")}</Text>
           </View>
         </TooltipContent>
       </Tooltip>
@@ -810,6 +828,18 @@ function ProjectHeaderRow({
   const settingsTarget = project.hosts[0] ?? null;
   const toast = useToast();
   const [creatingConversation, setCreatingConversation] = useState(false);
+  const handleNewWorkspace = useCallback(() => {
+    if (!worktreeTarget) return;
+    onWorkspacePress?.();
+    router.navigate(
+      buildNewWorkspaceRoute({
+        serverId: worktreeTarget.serverId,
+        projectId: worktreeTarget.projectId,
+        sourceDirectory: worktreeTarget.iconWorkingDir,
+        displayName,
+      }),
+    );
+  }, [displayName, onWorkspacePress, worktreeTarget]);
   const handleNewConversation = useCallback(async () => {
     if (!worktreeTarget || creatingConversation) return;
     setCreatingConversation(true);
@@ -921,6 +951,7 @@ function ProjectHeaderRow({
         projectPath={projectPath}
         isHovered={isHovered}
         isMobileBreakpoint={isMobileBreakpoint}
+        onNewWorkspace={handleNewWorkspace}
         onNewConversation={handleNewConversation}
         onRemoveProject={onRemoveProject}
         removeProjectStatus={removeProjectStatus}
@@ -988,6 +1019,7 @@ function ProjectHeaderRow({
       >
         <ProjectMenuItems
           surface="context"
+          onNewConversation={worktreeTarget ? handleNewConversation : undefined}
           projectViewKey={project.viewKey}
           settingsTarget={settingsTarget}
           projectPath={projectPath}

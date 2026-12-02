@@ -7,6 +7,9 @@ function call(
   status: "running" | "completed" | "failed" | "canceled" = "failed",
   overrides: Partial<ToolCallItem> = {},
 ): ToolCallItem {
+  let exitCode: number | null = 1;
+  if (status === "completed") exitCode = 0;
+  if (status === "running") exitCode = null;
   return {
     kind: "tool_call",
     id,
@@ -25,7 +28,7 @@ function call(
           type: "shell",
           command: "go test ./domain/repo",
           cwd: "/project",
-          exitCode: status === "completed" ? 0 : status === "running" ? null : 1,
+          exitCode,
           output: status === "failed" ? "--- FAIL: TestExternal" : "ok",
         },
       },

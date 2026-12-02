@@ -80,6 +80,40 @@ function availableProfileAction<T>(
   return !previewing && action ? handler : undefined;
 }
 
+function ToolbarModelLabel({
+  toolbar,
+  reasoning,
+  provider,
+  serverId = null,
+  label,
+}: Pick<CombinedModelSelectorProps, "toolbar" | "reasoning" | "serverId"> & {
+  provider: string;
+  label: string;
+}) {
+  return (
+    <>
+      {toolbar && <ComposerSpeedGlyph speed={toolbar.speed} indicator />}
+      {!reasoning && provider.trim().length > 0 ? (
+        <View style={toolbar?.glyphSize === 20 ? styles.toolbarGlyph20 : styles.toolbarGlyph16}>
+          <ModelProviderGlyph
+            provider={provider}
+            serverId={serverId}
+            size={toolbar?.glyphSize ?? ICON_SIZE.md}
+          />
+        </View>
+      ) : null}
+      <Text style={styles.triggerText} numberOfLines={toolbar ? undefined : 1}>
+        {label}
+      </Text>
+      {reasoning && (
+        <Text style={styles.effortText} numberOfLines={1}>
+          {reasoning.label}
+        </Text>
+      )}
+    </>
+  );
+}
+
 export function CombinedModelSelector({
   providers: baseProviders,
   selectedProvider: baseProvider,
@@ -125,7 +159,8 @@ export function CombinedModelSelector({
   const modelBrowserScrolling = resolveModelBrowserScrolling({ isNative, isCompact });
   const anchorRef = useRef<View>(null);
   const [showModels, setShowModels] = useState(false);
-  const showReasoning = Boolean(reasoning) && !showModels;
+  const reasoningPanel = showModels ? undefined : reasoning;
+  const showReasoning = Boolean(reasoningPanel);
   const [isOpen, setIsOpen] = useState(false);
   const [isContentReady, setIsContentReady] = useState(isWeb);
   const browser = useModelBrowser({
@@ -200,13 +235,14 @@ export function CombinedModelSelector({
       }
       return [
         styles.trigger,
+        toolbar && styles.toolbarTrigger,
         Boolean(hovered) && styles.triggerHovered,
         (pressed || isOpen) && styles.triggerPressed,
         disabled && styles.triggerDisabled,
         renderTrigger ? styles.customTriggerWrapper : null,
       ];
     },
-    [disabled, isOpen, renderTrigger, triggerFill],
+    [disabled, isOpen, renderTrigger, triggerFill, toolbar],
   );
 
   const handleApplyProfile = useCallback(
@@ -236,6 +272,11 @@ export function CombinedModelSelector({
       actions: <ModelHostActions>{browser.header.actions}</ModelHostActions>,
     }),
     [browser.header],
+  );
+  const openModels = useCallback(() => setShowModels(true), []);
+  const reasoningSettings = useMemo(
+    () => reasoningPanel && { ...reasoningPanel, speed: toolbar?.speed ?? reasoningPanel.speed },
+    [reasoningPanel, toolbar],
   );
   const selectorBody = isContentReady ? (
     <ModelBrowser
@@ -304,24 +345,13 @@ export function CombinedModelSelector({
           block={false}
           chevron={toolbar?.showCaret === false ? null : undefined}
         >
-          {toolbar && <ComposerSpeedGlyph speed={toolbar.speed} indicator />}
-          {!reasoning && baseProvider.trim().length > 0 ? (
-            <View style={toolbar?.glyphSize === 20 ? styles.toolbarGlyph20 : styles.toolbarGlyph16}>
-              <ModelProviderGlyph
-                provider={baseProvider}
-                serverId={baseServerId}
-                size={toolbar?.glyphSize ?? ICON_SIZE.md}
-              />
-            </View>
-          ) : null}
-          <Text style={styles.triggerText} numberOfLines={1} ellipsizeMode="tail">
-            {currentModelLabel}
-          </Text>
-          {reasoning && (
-            <Text style={styles.effortText} numberOfLines={1}>
-              {reasoning.label}
-            </Text>
-          )}
+          <ToolbarModelLabel
+            toolbar={toolbar}
+            reasoning={reasoning}
+            provider={baseProvider}
+            serverId={baseServerId}
+            label={currentModelLabel}
+          />
         </ComboboxTrigger>
       )}
       <Combobox
@@ -342,11 +372,11 @@ export function CombinedModelSelector({
         mobileChildrenScrollEnabled={showReasoning}
         mobileChildrenContentContainerStyle={styles.mobileBrowserContent}
       >
-        {showReasoning && reasoning ? (
+        {reasoningSettings ? (
           <ReasoningPanel
-            settings={{ ...reasoning, speed: toolbar?.speed ?? reasoning.speed }}
+            settings={reasoningSettings}
             model={currentModelLabel}
-            openModels={() => setShowModels(true)}
+            openModels={openModels}
             disabled={disabled}
           />
         ) : (
@@ -372,6 +402,7 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[2],
     borderRadius: theme.borderRadius["2xl"],
   },
+  toolbarTrigger: { height: "auto", minHeight: 28, maxWidth: "100%" },
   effortText: { color: theme.colors.foregroundMuted, fontSize: theme.fontSize.sm, flexShrink: 0 },
   triggerHovered: {
     backgroundColor: theme.colors.surface2,
@@ -393,6 +424,7 @@ const styles = StyleSheet.create((theme) => ({
     opacity: 0.5,
   },
   triggerText: {
+    ...(isWeb && { overflowWrap: "anywhere" as const }),
     minWidth: 0,
     flexShrink: 1,
     color: theme.colors.foregroundMuted,

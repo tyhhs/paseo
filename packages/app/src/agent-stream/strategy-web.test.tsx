@@ -980,6 +980,17 @@ describe("createWebStreamStrategy", () => {
     act(() => {
       scrollContainer.dispatchEvent(new WheelEvent("wheel", { deltaY: -900 }));
     });
+    // Streaming can commit between the wheel input and the browser's scroll event.
+    act(() => {
+      root?.render(
+        strategy.render({
+          ...renderInput,
+          segments: { ...renderInput.segments, liveHead: [userMessage(21)] },
+          isAuthoritativeHistoryReady: false,
+        }),
+      );
+    });
+    expect(scrollTo).not.toHaveBeenCalled();
     scrollContainer.scrollTop = 91;
     act(() => {
       scrollContainer.dispatchEvent(new Event("scroll"));

@@ -1,6 +1,16 @@
-import { useState, useRef, useEffect, useId, useCallback } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useId,
+  useCallback,
+  type ComponentProps,
+  type FormEvent,
+  type KeyboardEvent,
+  type Ref,
+} from "react";
 import { Pressable, Text, View } from "react-native";
-import { StyleSheet, useUnistyles } from "react-native-unistyles";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, RotateCcw } from "lucide-react-native";
 import type { AgentFeature, AgentSelectOption } from "@getpaseo/protocol/agent-types";
@@ -11,6 +21,33 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ComposerSpeedGlyph } from "./glyph";
+
+const ThemedChevron = withUnistyles(ChevronRight, (theme) => ({
+  color: theme.colors.foregroundMuted,
+}));
+const ThemedReset = withUnistyles(RotateCcw, (theme) => ({ color: theme.colors.foregroundMuted }));
+
+function RangeInput({
+  inputRef,
+  rangeStyle,
+  ...props
+}: ComponentProps<"input"> & {
+  inputRef: Ref<HTMLInputElement>;
+  rangeStyle?: ComponentProps<"input">["style"];
+}) {
+  return <input {...props} style={rangeStyle} ref={inputRef} />;
+}
+const ThemedRange = withUnistyles(RangeInput, (theme) => ({
+  rangeStyle: {
+    width: "100%",
+    margin: "6px 0",
+    accentColor: theme.colors.palette.blue[400],
+    colorScheme: theme.colorScheme,
+  },
+}));
+function handleRangeKey(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key.startsWith("Arrow")) event.stopPropagation();
+}
 
 function SpeedTierItem({
   option,
@@ -55,7 +92,6 @@ export function ReasoningPanel({
   openModels: () => void;
   disabled: boolean;
 }) {
-  const { theme } = useUnistyles();
   const { t } = useTranslation();
   const stops = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -87,7 +123,14 @@ export function ReasoningPanel({
     },
     [setSpeed, speed],
   );
-  const accent = theme.colors.palette.blue[400];
+  const reset = useCallback(() => {
+    if (normal) onSelect(normal.id);
+  }, [normal, onSelect]);
+  const previewInput = useCallback(
+    (event: FormEvent<HTMLInputElement>) => setPreview(event.currentTarget.valueAsNumber),
+    [],
+  );
+  const cancelPreview = useCallback(() => setPreview(null), []);
   return (
     <View style={styles.panel}>
       <View style={styles.header}>
@@ -116,16 +159,16 @@ export function ReasoningPanel({
             </DropdownMenu>
           )}
         </View>
-        <Text style={[styles.value, { color: accent }]}>{options[index]?.label}</Text>
+        <Text style={styles.value}>{options[index]?.label}</Text>
         <View style={styles.icon}>
           {normal && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("settings.shortcuts.actions.reset")}
               disabled={disabled}
-              onPress={() => onSelect(normal.id)}
+              onPress={reset}
             >
-              <RotateCcw size={16} color={theme.colors.foregroundMuted} />
+              <ThemedReset size={16} />
             </Pressable>
           )}
         </View>
@@ -139,12 +182,12 @@ export function ReasoningPanel({
         <Text numberOfLines={1} style={styles.label}>
           {model}
         </Text>
-        <ChevronRight size={14} color={theme.colors.foregroundMuted} />
+        <ThemedChevron size={14} />
       </Pressable>
-      <input
+      <ThemedRange
         type="range"
         list={stops}
-        ref={input}
+        inputRef={input}
         aria-label={t("agentControls.thinking.title")}
         aria-valuetext={options[index]?.label}
         min={0}
@@ -152,17 +195,9 @@ export function ReasoningPanel({
         step={1}
         value={index}
         disabled={disabled || options.length < 2}
-        onInput={(event) => setPreview(event.currentTarget.valueAsNumber)}
-        onPointerCancel={() => setPreview(null)}
-        onKeyDown={(event) => {
-          if (event.key.startsWith("Arrow")) event.stopPropagation();
-        }}
-        style={{
-          width: "100%",
-          margin: "6px 0",
-          accentColor: accent,
-          colorScheme: theme.colorScheme,
-        }}
+        onInput={previewInput}
+        onPointerCancel={cancelPreview}
+        onKeyDown={handleRangeKey}
       />
       <datalist id={stops}>
         {options.map((option, i) => (
@@ -177,7 +212,11 @@ const styles = StyleSheet.create((theme) => ({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   icon: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   iconButton: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
-  value: { fontSize: theme.fontSize.base, fontWeight: "600" },
+  value: {
+    color: theme.colors.palette.blue[400],
+    fontSize: theme.fontSize.base,
+    fontWeight: "600",
+  },
   model: { flexDirection: "row", alignSelf: "center", alignItems: "center", gap: 4 },
   label: { fontSize: theme.fontSize.base, color: theme.colors.foregroundMuted, flexShrink: 1 },
 }));

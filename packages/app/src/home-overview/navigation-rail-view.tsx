@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import { useCallback, type ComponentType, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
@@ -29,6 +29,8 @@ export interface RailProps {
   onMore: () => void;
   onSettings: () => void;
 }
+const selectedState = { selected: true };
+const unselectedState = { selected: false };
 export function RailButton({
   icon: Icon,
   label,
@@ -44,19 +46,23 @@ export function RailButton({
   onPress: () => void;
   testID: string;
 }) {
+  const buttonStyle = useCallback(
+    ({ hovered }: { hovered?: boolean }) => [
+      styles.button,
+      ((active && activeBackground) || hovered) && styles.highlight,
+    ],
+    [active, activeBackground],
+  );
   return (
     <Tooltip delayDuration={250}>
       <TooltipTrigger asChild>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={label}
-          accessibilityState={{ selected: Boolean(active) }}
+          accessibilityState={active ? selectedState : unselectedState}
           onPress={onPress}
           testID={testID}
-          style={({ hovered }) => [
-            styles.button,
-            ((active && activeBackground) || hovered) && styles.highlight,
-          ]}
+          style={buttonStyle}
         >
           <Icon size={20} color={active ? styles.activeIcon.color : styles.icon.color} />
         </Pressable>

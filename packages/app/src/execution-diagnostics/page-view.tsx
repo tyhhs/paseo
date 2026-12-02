@@ -1,3 +1,5 @@
+import { useCallback, useMemo } from "react";
+import { ChoiceButton } from "@/components/ui/choice-button";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -39,20 +41,41 @@ export function ExecutionDiagnosticPageView(props: DiagnosticPageProps) {
   const { t } = useTranslation();
   const { selected } = props;
   const record = selected ? props.records(selected.serverId, selected.id) : undefined;
+  const { loadHistory, records, selectSession } = props;
+  const readHistory = useCallback(() => loadHistory(), [loadHistory]);
+  const readOlder = useCallback(() => loadHistory(true), [loadHistory]);
+  const renderSession = useCallback(
+    ({ item }: { item: DiagnosticSessionRow }) => (
+      <SessionRow
+        session={item}
+        selected={selected?.id === item.id && selected.serverId === item.serverId}
+        select={selectSession}
+        value={records(item.serverId, item.id)}
+      />
+    ),
+    [selected, selectSession, records],
+  );
+  const empty = useMemo(
+    () =>
+      !props.loading && !props.listFailed ? (
+        <Text style={styles.hint}>{t("executionDiagnostics.noSessions")}</Text>
+      ) : null,
+    [props.loading, props.listFailed, t],
+  );
   return (
     <View style={styles.page} testID="execution-diagnostic-page">
       <Text style={styles.hint}>{t("executionDiagnostics.collection")}</Text>
       <View style={styles.buttons}>
         {props.hosts.map((host) => (
-          <Button
+          <ChoiceButton
             key={host.serverId}
-            variant={props.serverId === host.serverId ? "secondary" : "ghost"}
             size="sm"
-            accessibilityState={{ selected: props.serverId === host.serverId }}
-            onPress={() => props.selectHost(host.serverId)}
+            value={host.serverId}
+            selected={props.serverId === host.serverId}
+            onChoose={props.selectHost}
           >
             {host.label}
-          </Button>
+          </ChoiceButton>
         ))}
       </View>
       {!props.hosts.length && <Text style={styles.text}>{t("executionDiagnostics.noHosts")}</Text>}
@@ -77,52 +100,12 @@ export function ExecutionDiagnosticPageView(props: DiagnosticPageProps) {
       <FlatList
         style={styles.sessions}
         data={props.sessions}
-        keyExtractor={(session) => JSON.stringify([session.serverId, session.id])}
-        extraData={[props.revision, selected]}
+        keyExtractor={sessionKey}
+        extraData={props.revision}
         initialNumToRender={10}
         windowSize={3}
-        ListEmptyComponent={
-          !props.loading && !props.listFailed ? (
-            <Text style={styles.hint}>{t("executionDiagnostics.noSessions")}</Text>
-          ) : null
-        }
-        renderItem={({ item: session }) => {
-          const value = props.records(session.serverId, session.id);
-          return (
-            <Pressable
-              style={[
-                styles.session,
-                selected?.id === session.id &&
-                  selected.serverId === session.serverId &&
-                  styles.selected,
-              ]}
-              accessibilityRole="button"
-              accessibilityState={{
-                selected: selected?.id === session.id && selected.serverId === session.serverId,
-              }}
-              onPress={() => props.selectSession(session)}
-            >
-              <Text style={styles.text} numberOfLines={1}>
-                {session.title || session.id} · {session.provider}
-              </Text>
-              <Text style={styles.hint} numberOfLines={1}>
-                {session.id}
-              </Text>
-              <Text style={styles.hint}>
-                {value
-                  ? t("executionDiagnostics.summary", {
-                      failed: value.rows.filter(
-                        (row) => row.status === "failed" && !row.recoveredBy,
-                      ).length,
-                      recovered: value.rows.filter((row) => row.recoveredBy).length,
-                      slow: value.rows.filter((row) => row.slow).length,
-                      total: value.rows.length,
-                    })
-                  : t("executionDiagnostics.notAnalyzed")}
-              </Text>
-            </Pressable>
-          );
-        }}
+        ListEmptyComponent={empty}
+        renderItem={renderSession}
       />
       {props.hasMore && (
         <Button size="xs" variant="ghost" disabled={props.loading} onPress={props.loadMore}>
@@ -137,7 +120,7 @@ export function ExecutionDiagnosticPageView(props: DiagnosticPageProps) {
               size="xs"
               variant="secondary"
               disabled={props.loadingHistory || !props.connected}
-              onPress={() => props.loadHistory()}
+              onPress={readHistory}
             >
               {t("executionDiagnostics.readHistory")}
             </Button>
@@ -146,7 +129,7 @@ export function ExecutionDiagnosticPageView(props: DiagnosticPageProps) {
                 size="xs"
                 variant="ghost"
                 disabled={props.loadingHistory || !props.connected}
-                onPress={() => props.loadHistory(true)}
+                onPress={readOlder}
               >
                 {t("executionDiagnostics.loadOlder")}
               </Button>
@@ -168,7 +151,7 @@ export function ExecutionDiagnosticPageView(props: DiagnosticPageProps) {
               pendingCount={0}
               hasOlder={false}
               loadingOlder={false}
-              loadOlder={() => {}}
+              loadOlder={noop}
             />
           ) : (
             <Text style={styles.hint}>{t("executionDiagnostics.notAnalyzed")}</Text>
@@ -180,6 +163,52 @@ export function ExecutionDiagnosticPageView(props: DiagnosticPageProps) {
     </View>
   );
 }
+const noop = () => {};
+const sessionKey = (session: DiagnosticSessionRow) =>
+  JSON.stringify([session.serverId, session.id]);
+const selectedState = { selected: true };
+const unselectedState = { selected: false };
+function SessionRow({
+  session,
+  selected,
+  select,
+  value,
+}: {
+  session: DiagnosticSessionRow;
+  selected: boolean;
+  select: DiagnosticPageProps["selectSession"];
+  value?: SessionDiagnostic;
+}) {
+  const { t } = useTranslation();
+  const onPress = useCallback(() => select(session), [select, session]);
+  return (
+    <Pressable
+      style={[styles.session, selected && styles.selected]}
+      accessibilityRole="button"
+      accessibilityState={selected ? selectedState : unselectedState}
+      onPress={onPress}
+    >
+      <Text style={styles.text} numberOfLines={1}>
+        {session.title || session.id} · {session.provider}
+      </Text>
+      <Text style={styles.hint} numberOfLines={1}>
+        {session.id}
+      </Text>
+      <Text style={styles.hint}>
+        {value
+          ? t("executionDiagnostics.summary", {
+              failed: value.rows.filter((row) => row.status === "failed" && !row.recoveredBy)
+                .length,
+              recovered: value.rows.filter((row) => row.recoveredBy).length,
+              slow: value.rows.filter((row) => row.slow).length,
+              total: value.rows.length,
+            })
+          : t("executionDiagnostics.notAnalyzed")}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create((theme) => ({
   page: { gap: 12 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 6 },

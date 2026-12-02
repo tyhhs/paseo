@@ -37,6 +37,21 @@ function mapNativeDetail(call: AcpToolCallSnapshot): ProviderToolCallDetail | un
       };
     }
     case "write_file": {
+      // An overwrite can carry both versions. Let the standard ACP edit mapper retain them.
+      if (
+        call.kind === "edit" &&
+        Array.isArray(call.content) &&
+        call.content.some(
+          (part) =>
+            part &&
+            typeof part === "object" &&
+            !Array.isArray(part) &&
+            part.type === "diff" &&
+            typeof part.oldText === "string" &&
+            typeof part.newText === "string",
+        )
+      )
+        return undefined;
       const input = fileWrite.safeParse(call.input).data;
       if (input) return { type: "write", filePath: input.Path, content: input.Content };
       break;

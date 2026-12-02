@@ -457,6 +457,13 @@ export const ptBR: TranslationResources = {
       invalid: "Escolha uma mensagem de texto de 1 a 40.000 caracteres.",
     },
     turnFooter: {
+      changes: "Ver alterações do turno",
+      beforeChange: "Antes da edição",
+      afterChange: "Conteúdo registrado após a edição",
+      pathOnly: "Apenas o caminho do arquivo foi registrado.",
+      partialDiff: "As alterações são extensas. Exibindo a parte registrada.",
+      previousPage: "Página anterior",
+      nextPage: "Próxima página",
       workedFor: "Trabalhou por {{duration}}",
     },
     compaction: {

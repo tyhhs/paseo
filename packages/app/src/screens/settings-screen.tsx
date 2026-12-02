@@ -395,6 +395,10 @@ function DiagnosticsSection({
 }: DiagnosticsSectionProps) {
   const { t } = useTranslation();
   const router = useRouter();
+  const openExecutionDiagnostics = useCallback(
+    () => router.push(buildSettingsSectionRoute("execution-diagnostics")),
+    [router],
+  );
   const openAppDiagnostic = useAppDiagnosticStore((state) => state.open);
   const handlePlayPress = useCallback(() => {
     void handlePlaybackTest();
@@ -428,11 +432,7 @@ function DiagnosticsSection({
               <Text style={settingsStyles.rowTitle}>{t("executionDiagnostics.pageTitle")}</Text>
               <Text style={settingsStyles.rowHint}>{t("executionDiagnostics.entryHint")}</Text>
             </View>
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={() => router.push(buildSettingsSectionRoute("execution-diagnostics"))}
-            >
+            <Button variant="secondary" size="sm" onPress={openExecutionDiagnostics}>
               {t("executionDiagnostics.open")}
             </Button>
           </View>
@@ -979,12 +979,8 @@ function SettingsSidebar({
     () => [{ flex: 1 }, isDesktop ? { paddingTop: insets.top } : null],
     [insets.top, isDesktop],
   );
-  const selectedSectionId =
-    view.kind === "section"
-      ? view.section === "execution-diagnostics"
-        ? "diagnostics"
-        : view.section
-      : null;
+  const sectionId = view.kind === "section" ? view.section : null;
+  const selectedSectionId = sectionId === "execution-diagnostics" ? "diagnostics" : sectionId;
   let selectedHostSection: HostSectionSlug | null = null;
   if (view.kind === "host") selectedHostSection = view.section;
   if (view.kind === "project") selectedHostSection = "projects";

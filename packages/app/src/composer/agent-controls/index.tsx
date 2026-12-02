@@ -269,7 +269,8 @@ function toComboboxOptions(options: AgentControlOption[] | undefined): ComboboxO
 
 function toThinkingControlOptions(options: AgentControlOption[] | undefined): AgentControlOption[] {
   return (options ?? []).map((option) => ({
-    ...option,
+    id: option.id,
+    isDefault: option.isDefault,
     label: formatThinkingOptionLabel(option),
   }));
 }
@@ -960,6 +961,26 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
     () => ({ title: t("agentControls.features.title") }),
     [t],
   );
+  const reasoning = useMemo(
+    () =>
+      !isNative && canSelectThinking && thinkingOptions?.length
+        ? {
+            options: thinkingOptions,
+            selected: selectedThinkingOptionId,
+            label: displayThinking,
+            onSelect: handleThinkingSelect,
+            onSetFeature,
+          }
+        : undefined,
+    [
+      canSelectThinking,
+      thinkingOptions,
+      selectedThinkingOptionId,
+      displayThinking,
+      handleThinkingSelect,
+      onSetFeature,
+    ],
+  );
   const handleOpenFeatures = useCallback(() => handleOpenSheet("features"), [handleOpenSheet]);
   return (
     <>
@@ -1047,7 +1068,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
           <AgentGoalControl target={goalTarget} surface="toolbar" />
         </>
       )}
-      <View style={{ flexGrow: 1 }} />
+      <View style={styles.spacer} />
       {canSelectModel ? (
         <Tooltip delayDuration={0} enabledOnDesktop enabledOnMobile={false}>
           <TooltipTrigger asChild triggerRefProp="ref">
@@ -1071,17 +1092,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
                 desktopPlacement="top-start"
                 desktopMinWidth={360}
                 toolbar={modelToolbar}
-                reasoning={
-                  !isNative && canSelectThinking && thinkingOptions?.length
-                    ? {
-                        options: thinkingOptions,
-                        selected: selectedThinkingOptionId,
-                        label: displayThinking,
-                        onSelect: handleThinkingSelect,
-                        onSetFeature,
-                      }
-                    : undefined
-                }
+                reasoning={reasoning}
               />
             </DesktopControlSlot>
           </TooltipTrigger>
@@ -1598,6 +1609,7 @@ export const AgentControls = memo(function AgentControls({
   const commandCenterModes = toCommandCenterModes(modeControl);
   const modeProviderDefinitions = getModeProviderDefinitions(modeControl);
 
+  const agentProvider = agent?.provider;
   const {
     entries: snapshotEntries,
     isLoading: snapshotIsLoading,
@@ -1607,21 +1619,21 @@ export const AgentControls = memo(function AgentControls({
   } = useProvidersSnapshot(serverId, { cwd: agent?.cwd });
 
   const snapshotSelectedEntry = useMemo(
-    () => resolveSnapshotSelectedEntry(snapshotEntries, agent?.provider),
-    [snapshotEntries, agent?.provider],
+    () => resolveSnapshotSelectedEntry(snapshotEntries, agentProvider),
+    [snapshotEntries, agentProvider],
   );
 
   const models = filterSelectableModels(snapshotSelectedEntry?.models ?? null);
   const selectedProviderIsLoading = snapshotSelectedEntry?.status === "loading";
 
   const agentProviderDefinitions = useMemo(
-    () => buildAgentProviderDefinitions(agent?.provider, snapshotEntries),
-    [agent?.provider, snapshotEntries],
+    () => buildAgentProviderDefinitions(agentProvider, snapshotEntries),
+    [agentProvider, snapshotEntries],
   );
 
   const agentProviderModels = useMemo(
-    () => buildAgentProviderModels(agent?.provider, models),
-    [agent?.provider, models],
+    () => buildAgentProviderModels(agentProvider, models),
+    [agentProvider, models],
   );
   const agentModelSelectorProviders = useMemo(() => {
     if (snapshotSelectedEntry) {
@@ -1647,14 +1659,13 @@ export const AgentControls = memo(function AgentControls({
 
   const thinkingOptions = useMemo<AgentControlOption[]>(() => {
     return (modelSelection.thinkingOptions ?? []).map((option) => ({
-      ...option,
+      id: option.id,
       isDefault:
         option.id === modelSelection.selectedModel?.defaultThinkingOptionId || option.isDefault,
       label: formatThinkingOptionLabel(option),
     }));
   }, [modelSelection.thinkingOptions, modelSelection.selectedModel]);
 
-  const agentProvider = agent?.provider;
   const goalTarget = useMemo(
     () => (agentProvider === "codex" ? { serverId, agentId } : undefined),
     [agentProvider, serverId, agentId],
@@ -1985,6 +1996,7 @@ export function DraftAgentControls({
 }
 
 const styles = StyleSheet.create((theme) => ({
+  spacer: { flexGrow: 1 },
   container: {
     minWidth: 0,
     flexGrow: 1,
@@ -1992,7 +2004,7 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[1],
-    overflow: "hidden",
+    flexWrap: "wrap",
   },
   modeBadge: {
     height: 28,

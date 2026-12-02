@@ -10,7 +10,8 @@ export function quotaPeriod(window: UsageWindow) {
 export function orderQuotaWindows(windows: readonly UsageWindow[]) {
   const priority = (window: UsageWindow) => {
     const period = quotaPeriod(window);
-    return period === "5h" ? 0 : period === "7d" ? 1 : 2;
+    if (period === "5h") return 0;
+    return period === "7d" ? 1 : 2;
   };
   return [...windows].sort((a, b) => priority(a) - priority(b));
 }

@@ -50,11 +50,6 @@ interface CompactModelSheetProps {
   children: ReactNode;
 }
 
-function shortModelLabel(label: string): string {
-  const separatorIndex = label.lastIndexOf("/");
-  return separatorIndex === -1 ? label : label.slice(separatorIndex + 1);
-}
-
 function availableProfileAction<T>(previewing: boolean, action: T | undefined): T | undefined {
   return previewing ? undefined : action;
 }
@@ -315,9 +310,7 @@ export function CompactModelSheet({
           </ComposerToolbarGlyph>
         ) : null}
         <View style={styles.triggerLabels}>
-          <Text style={styles.triggerText} numberOfLines={1}>
-            {shortModelLabel(currentModelLabel)}
-          </Text>
+          <Text style={styles.triggerText}>{currentModelLabel}</Text>
           {thinkingLabel ? (
             <Text style={styles.triggerThinking} numberOfLines={1}>
               {thinkingLabel}
@@ -418,7 +411,8 @@ export function CompactModelSheet({
 
 const styles = StyleSheet.create((theme) => ({
   trigger: {
-    height: 28,
+    minHeight: 28,
+    maxWidth: "100%",
     minWidth: 0,
     flexShrink: 1,
     flexDirection: "row",

@@ -22,6 +22,8 @@ import {
 } from "@getpaseo/protocol/terminal-profiles";
 import type { TerminalProfile } from "@getpaseo/protocol/messages";
 import { buildSettingsHostSectionRoute } from "@/utils/host-routes";
+import type { UseAgentFormStateResult } from "@/hooks/use-agent-form-state";
+import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
 import type { Theme } from "@/styles/theme";
 import {
   BLANK_TERMINAL_PROFILE_ID,
@@ -77,11 +79,38 @@ function LaunchProfileMenuItem({
   );
 }
 
+function LaunchAgentMenuItem({
+  provider,
+  onSelect,
+  selected,
+}: {
+  provider: ProviderSelectorProvider;
+  onSelect: (id: string) => void;
+  selected: boolean;
+}) {
+  const handleSelect = useCallback(() => onSelect(provider.id), [onSelect, provider.id]);
+  return (
+    <DropdownMenuItem
+      testID={`new-workspace-launch-provider-${provider.id}`}
+      onSelect={handleSelect}
+      disabled={provider.modelSelection.kind !== "models"}
+      selected={selected}
+      leading={chatIcon}
+    >
+      {provider.label}
+    </DropdownMenuItem>
+  );
+}
+
 export interface LaunchControlProps {
   serverId: string;
   target: LaunchTarget;
   onChange: (target: LaunchTarget) => void;
   profiles: readonly TerminalProfile[];
+  agentSelection: Pick<
+    UseAgentFormStateResult,
+    "modelSelectorProviders" | "selectedProvider" | "setProviderAndModelFromUser"
+  > | null;
   disabled?: boolean;
   /**
    * The meta row's shared badge style. Passed in rather than redeclared so this
@@ -118,6 +147,7 @@ export function LaunchControl({
   target,
   onChange,
   profiles,
+  agentSelection,
   disabled = false,
   badgePressableStyle,
 }: LaunchControlProps) {
@@ -134,6 +164,18 @@ export function LaunchControl({
   const triggerLabel =
     target.kind === "chat" ? t("newWorkspace.launch.chat") : t("newWorkspace.launch.terminal");
 
+  const providers = agentSelection?.modelSelectorProviders ?? [];
+  const selectedProvider = agentSelection?.selectedProvider;
+  const selectProvider = useCallback(
+    (provider: string) => {
+      if (agentSelection && provider !== agentSelection.selectedProvider) {
+        agentSelection.setProviderAndModelFromUser(provider, "");
+      }
+      onChange(CHAT_LAUNCH_TARGET);
+    },
+    [agentSelection, onChange],
+  );
+  const providerLabel = providers.find((provider) => provider.id === selectedProvider)?.label;
   const selectChat = useCallback(() => onChange(CHAT_LAUNCH_TARGET), [onChange]);
   const selectBlankTerminal = useCallback(
     () => onChange(terminalLaunchTarget(BLANK_TERMINAL_PROFILE_ID)),
@@ -169,7 +211,9 @@ export function LaunchControl({
                 <TriggerIcon target={target} profile={selectedProfile} />
               </View>
               <Text style={styles.label} numberOfLines={1}>
-                {triggerLabel}
+                {target.kind === "chat" && providerLabel
+                  ? `${providerLabel} (${triggerLabel})`
+                  : triggerLabel}
                 {selectedProfile ? (
                   <Text style={styles.profileName}> {selectedProfile.name}</Text>
                 ) : null}
@@ -189,18 +233,28 @@ export function LaunchControl({
         sheetTitle={t("newWorkspace.launch.title")}
         testID="new-workspace-launch-menu"
       >
-        {/* Chat leads with no label of its own: a group label over a single row
-            is noise, and the sheet title already says what the menu is on
-            compact. Terminal keeps its label because that grouping is what
-            stops a profile named Codex reading as a chat Codex agent. */}
-        <DropdownMenuItem
-          testID="new-workspace-launch-option-chat"
-          onSelect={selectChat}
-          selected={target.kind === "chat"}
-          leading={chatIcon}
-        >
-          {t("newWorkspace.launch.chat")}
-        </DropdownMenuItem>
+        {providers.length ? (
+          <>
+            <DropdownMenuLabel>{t("newWorkspace.launch.chat")}</DropdownMenuLabel>
+            {providers.map((provider) => (
+              <LaunchAgentMenuItem
+                key={provider.id}
+                provider={provider}
+                onSelect={selectProvider}
+                selected={target.kind === "chat" && selectedProvider === provider.id}
+              />
+            ))}
+          </>
+        ) : (
+          <DropdownMenuItem
+            testID="new-workspace-launch-option-chat"
+            onSelect={selectChat}
+            selected={target.kind === "chat"}
+            leading={chatIcon}
+          >
+            {t("newWorkspace.launch.chat")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuLabel>{t("newWorkspace.launch.terminal")}</DropdownMenuLabel>
         <DropdownMenuItem
           testID="new-workspace-launch-option-blank"

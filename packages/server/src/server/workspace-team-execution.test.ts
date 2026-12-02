@@ -114,7 +114,7 @@ describe("stable conversation execution binding", () => {
       model: "Opus 5.5",
       busy: false,
     });
-    const { team, member } = await setup();
+    const { member } = await setup();
     expect(member.alias).toBe("Opus-5-5");
     const added = await service.executeSession(workspace, session, {
       kind: "join",

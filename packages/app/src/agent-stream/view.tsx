@@ -1,3 +1,5 @@
+import { isTurnChangesItem } from "./turn-changes";
+import { TurnChangesButton } from "./turn-changes-button";
 import { TeamMessageForwardProvider } from "@/components/team-message-forward";
 import { usePaneSurfaceStyle } from "@/panels/pane-appearance";
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
@@ -959,6 +961,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             );
 
           case "plugin":
+            if (isTurnChangesItem(item)) return <TurnChangesButton data={item.data} />;
             return (
               <PluginTimelineItemView agentId={agentId} item={item} serverId={resolvedServerId} />
             );

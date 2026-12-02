@@ -902,6 +902,13 @@ export const en = {
       invalid: "Choose a text message between 1 and 40,000 characters.",
     },
     turnFooter: {
+      changes: "View turn changes",
+      beforeChange: "Before edit",
+      afterChange: "Recorded file content after edit",
+      pathOnly: "Only the file path was recorded.",
+      partialDiff: "Large diff. Showing the recorded portion.",
+      previousPage: "Previous page",
+      nextPage: "Next page",
       workedFor: "Worked for {{duration}}",
     },
     compaction: {

@@ -15,7 +15,7 @@ export interface CreateEmptyWorkspaceInput {
     withInitialAgent: boolean;
   }) => Promise<ReturnType<typeof normalizeWorkspaceDescriptor>>;
   serverId: string;
-  navigate: (serverId: string, workspaceId: string) => void;
+  navigate: (serverId: string, workspaceId: string, workspaceDirectory: string) => void;
 }
 
 export async function runCreateEmptyWorkspace(input: CreateEmptyWorkspaceInput): Promise<void> {
@@ -26,5 +26,5 @@ export async function runCreateEmptyWorkspace(input: CreateEmptyWorkspaceInput):
     attachments: [],
     withInitialAgent: false,
   });
-  navigate(serverId, ensuredWorkspace.id);
+  navigate(serverId, ensuredWorkspace.id, ensuredWorkspace.workspaceDirectory);
 }

@@ -14,6 +14,18 @@ import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
 import { buildHomeSessions } from "./model";
 import { HomeOverviewView } from "./view";
 import { NavigationRailView } from "./navigation-rail-view";
+vi.mock("./session-colors", () => ({ useSessionTitleStyle: () => undefined }));
+vi.mock("@/runtime/host-runtime", () => ({
+  useHostRuntimeClient: () => null,
+}));
+vi.mock("@/components/rename-modal", () => ({ AdaptiveRenameModal: () => null }));
+vi.mock("./favorites", () => ({
+  FavoriteButton: () => null,
+  useFavorites: { getState: () => ({ refresh: vi.fn() }) },
+}));
+vi.mock("@/components/session-hover-card", () => ({
+  SessionHoverCard: ({ children }: { children: React.ReactNode }) => children,
+}));
 beforeEach(async () => {
   vi.stubGlobal("React", React);
   activeSessionHeightStore.setState({ height: 300 });

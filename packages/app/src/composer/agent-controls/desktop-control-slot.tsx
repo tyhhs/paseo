@@ -16,7 +16,10 @@ export const DesktopControlSlot = forwardRef<
 >(function DesktopControlSlot({ role, children, ...viewProps }, ref) {
   const { density, fontScale } = useComposerControlLayout();
   const style = useMemo(
-    () => [styles.slot, { maxWidth: resolveComposerControlSlotWidth(role, density, fontScale) }],
+    () =>
+      role === "model"
+        ? styles.modelSlot
+        : [styles.slot, { maxWidth: resolveComposerControlSlotWidth(role, density, fontScale) }],
     [role, density, fontScale],
   );
   if (!children) return null;
@@ -92,6 +95,14 @@ export function PermissionFeatureControl({
 }
 
 const styles = StyleSheet.create({
+  modelSlot: {
+    minHeight: 28,
+    minWidth: 0,
+    maxWidth: "100%",
+    flexShrink: 1,
+    justifyContent: "center",
+    alignItems: "stretch",
+  },
   slot: {
     height: 28,
     minWidth: 0,

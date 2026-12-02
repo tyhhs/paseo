@@ -1,4 +1,5 @@
-import { Component, type ReactNode, useMemo, useState } from "react";
+import { ChoiceButton } from "@/components/ui/choice-button";
+import { Component, type ReactNode, useCallback, useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
@@ -69,10 +70,32 @@ function DiagnosticBody({
         .reverse(),
     [rows, filter],
   );
-  const duration = (row: ExecutionRow) =>
-    row.durationMs === undefined
-      ? t("executionDiagnostics.unknown")
-      : `${(row.durationMs / 1000).toFixed(1)}s · ${t(`executionDiagnostics.${row.timing}`)}`;
+  const loadPrevious = useCallback(async () => {
+    setHistoryError(false);
+    try {
+      await loadOlder();
+    } catch {
+      setHistoryError(true);
+    }
+  }, [loadOlder]);
+  const toggle = useCallback(
+    (id: string) => setExpanded((previous) => (previous === id ? null : id)),
+    [],
+  );
+  const renderRow = useCallback(
+    ({ item }: { item: ExecutionRow }) => (
+      <DiagnosticRow row={item} expanded={expanded === item.id} toggle={toggle} />
+    ),
+    [expanded, toggle],
+  );
+  const empty = useMemo(
+    () => (
+      <Text style={styles.muted}>
+        {t(rows.length ? "executionDiagnostics.noMatches" : "executionDiagnostics.empty")}
+      </Text>
+    ),
+    [rows.length, t],
+  );
   return (
     <View style={styles.body} testID="execution-diagnostics-body">
       <Text style={styles.muted} numberOfLines={1}>
@@ -95,30 +118,18 @@ function DiagnosticBody({
       )}
       <View style={styles.filters}>
         {(["issues", "slow", "all"] as const).map((value) => (
-          <Button
+          <ChoiceButton
             key={value}
             size="xs"
-            variant={filter === value ? "secondary" : "ghost"}
-            onPress={() => setFilter(value)}
-            accessibilityState={{ selected: filter === value }}
+            value={value}
+            selected={filter === value}
+            onChoose={setFilter}
           >
             {t(`executionDiagnostics.${value}`)}
-          </Button>
+          </ChoiceButton>
         ))}
         {hasOlder && (
-          <Button
-            size="xs"
-            variant="ghost"
-            disabled={loadingOlder}
-            onPress={() => {
-              setHistoryError(false);
-              try {
-                void Promise.resolve(loadOlder()).catch(() => setHistoryError(true));
-              } catch {
-                setHistoryError(true);
-              }
-            }}
-          >
+          <Button size="xs" variant="ghost" disabled={loadingOlder} onPress={loadPrevious}>
             {t(loadingOlder ? "executionDiagnostics.loading" : "executionDiagnostics.loadOlder")}
           </Button>
         )}
@@ -127,61 +138,75 @@ function DiagnosticBody({
       <FlatList
         style={styles.list}
         data={visible}
-        keyExtractor={(row) => row.id}
+        keyExtractor={rowKey}
         extraData={expanded}
         initialNumToRender={8}
         windowSize={3}
-        ListEmptyComponent={
-          <Text style={styles.muted}>
-            {t(rows.length ? "executionDiagnostics.noMatches" : "executionDiagnostics.empty")}
-          </Text>
-        }
-        renderItem={({ item: row }) => (
-          <View style={styles.row}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: expanded === row.id }}
-              onPress={() => setExpanded(expanded === row.id ? null : row.id)}
-              style={styles.rowToggle}
-            >
-              <Text style={styles.text}>
-                {t(
-                  row.recoveredBy
-                    ? "executionDiagnostics.recovered"
-                    : `executionDiagnostics.status.${row.status}`,
-                )}{" "}
-                · {t(`executionDiagnostics.category.${row.category}`)}
-              </Text>
-              <Text style={styles.muted}>{duration(row)}</Text>
-              <Text
-                style={styles.command}
-                numberOfLines={expanded === row.id ? undefined : 1}
-                selectable
-              >
-                {row.command || t("executionDiagnostics.agentError")}
-              </Text>
-            </Pressable>
-            {expanded === row.id && (
-              <View style={styles.evidence}>
-                <Text selectable style={styles.command}>
-                  {row.evidence || t("executionDiagnostics.noEvidence")}
-                </Text>
-                {row.recoveredBy && (
-                  <Text style={styles.muted}>
-                    {t("executionDiagnostics.retryEvidence")} {row.recoveredBy}
-                  </Text>
-                )}
-                <Text style={styles.muted}>
-                  {t("executionDiagnostics.source")} {row.id}
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
+        ListEmptyComponent={empty}
+        renderItem={renderRow}
       />
     </View>
   );
 }
+const expandedState = { expanded: true };
+const collapsedState = { expanded: false };
+const rowKey = (row: ExecutionRow) => row.id;
+
+function DiagnosticRow({
+  row,
+  expanded,
+  toggle,
+}: {
+  row: ExecutionRow;
+  expanded: boolean;
+  toggle: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const onPress = useCallback(() => toggle(row.id), [row.id, toggle]);
+  const duration =
+    row.durationMs === undefined
+      ? t("executionDiagnostics.unknown")
+      : `${(row.durationMs / 1000).toFixed(1)}s · ${t(`executionDiagnostics.${row.timing}`)}`;
+  return (
+    <View style={styles.row}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={expanded ? expandedState : collapsedState}
+        onPress={onPress}
+        style={styles.rowToggle}
+      >
+        <Text style={styles.text}>
+          {t(
+            row.recoveredBy
+              ? "executionDiagnostics.recovered"
+              : `executionDiagnostics.status.${row.status}`,
+          )}{" "}
+          · {t(`executionDiagnostics.category.${row.category}`)}
+        </Text>
+        <Text style={styles.muted}>{duration}</Text>
+        <Text style={styles.command} numberOfLines={expanded ? undefined : 1} selectable>
+          {row.command || t("executionDiagnostics.agentError")}
+        </Text>
+      </Pressable>
+      {expanded && (
+        <View style={styles.evidence}>
+          <Text selectable style={styles.command}>
+            {row.evidence || t("executionDiagnostics.noEvidence")}
+          </Text>
+          {row.recoveredBy && (
+            <Text style={styles.muted}>
+              {t("executionDiagnostics.retryEvidence")} {row.recoveredBy}
+            </Text>
+          )}
+          <Text style={styles.muted}>
+            {t("executionDiagnostics.source")} {row.id}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create((theme) => ({
   root: { borderBottomWidth: 1, borderBottomColor: theme.colors.border },
   toggle: {

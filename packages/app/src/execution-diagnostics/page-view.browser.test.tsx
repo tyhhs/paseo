@@ -1,4 +1,4 @@
-import React, { act, useState } from "react";
+import React, { act, useCallback, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { within } from "@testing-library/dom";
 import { page } from "vitest/browser";
@@ -18,13 +18,42 @@ afterEach(() => {
   container?.remove();
 });
 const loaded = vi.fn();
+const noop = () => {};
 function Harness() {
   const [host, setHost] = useState("mac");
   const [selected, setSelected] = useState<DiagnosticSessionRow | null>(null);
   const [search, setSearch] = useState("");
   const [record, setRecord] = useState<SessionDiagnostic | undefined>();
-  const records = (serverId: string, id: string) =>
-    record?.serverId === serverId && record.agentId === id ? record : undefined;
+  const clear = useCallback(() => setRecord(undefined), []);
+  const records = useCallback(
+    (serverId: string, id: string) =>
+      record?.serverId === serverId && record.agentId === id ? record : undefined,
+    [record],
+  );
+  const loadHistory = useCallback(() => {
+    loaded();
+    setRecord({
+      serverId: host,
+      agentId: "same-id",
+      analyzedAt: Date.now(),
+      source: "history",
+      rows: [
+        {
+          id: "call-1",
+          command: "go test ./repo",
+          evidence: "--- FAIL: TestExternal",
+          status: "failed",
+          category: "test",
+          timing: "unknown",
+          slow: false,
+        },
+      ],
+    });
+  }, [host]);
+  const selectHost = useCallback((id: string) => {
+    setHost(id);
+    setSelected(null);
+  }, []);
   return (
     <ExecutionDiagnosticPageView
       hosts={[
@@ -32,10 +61,7 @@ function Harness() {
         { serverId: "vm", label: "devbox" },
       ]}
       serverId={host}
-      selectHost={(id) => {
-        setHost(id);
-        setSelected(null);
-      }}
+      selectHost={selectHost}
       search={search}
       setSearch={setSearch}
       sessions={[{ serverId: host, id: "same-id", title: "Captain", provider: "codex" }]}
@@ -46,33 +72,14 @@ function Harness() {
       loading={false}
       listFailed={false}
       hasMore={false}
-      loadMore={() => {}}
-      refresh={() => {}}
+      loadMore={noop}
+      refresh={noop}
       connected
       loadingHistory={false}
       historyFailed={false}
       hasOlder={false}
-      clear={() => setRecord(undefined)}
-      loadHistory={() => {
-        loaded();
-        setRecord({
-          serverId: host,
-          agentId: "same-id",
-          analyzedAt: Date.now(),
-          source: "history",
-          rows: [
-            {
-              id: "call-1",
-              command: "go test ./repo",
-              evidence: "--- FAIL: TestExternal",
-              status: "failed",
-              category: "test",
-              timing: "unknown",
-              slow: false,
-            },
-          ],
-        });
-      }}
+      clear={clear}
+      loadHistory={loadHistory}
     />
   );
 }

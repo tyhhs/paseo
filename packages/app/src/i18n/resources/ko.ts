@@ -450,6 +450,13 @@ export const ko: TranslationResources = {
       invalid: "1~40,000자의 텍스트 메시지를 선택하세요.",
     },
     turnFooter: {
+      changes: "이번 턴의 변경 사항 보기",
+      beforeChange: "수정 전",
+      afterChange: "수정 후 기록된 내용",
+      pathOnly: "파일 경로만 기록되었습니다.",
+      partialDiff: "변경 사항이 많아 기록된 부분만 표시합니다.",
+      previousPage: "이전 페이지",
+      nextPage: "다음 페이지",
       workedFor: "작업 시간 {{duration}}",
     },
     compaction: {

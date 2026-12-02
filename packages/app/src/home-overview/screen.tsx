@@ -7,6 +7,9 @@ export function HomeOverviewScreen() {
   const focused = useIsFocused();
   return focused ? <HomeOverviewContent /> : <View />;
 }
+function openSession(serverId: string, agentId: string) {
+  navigateToAgent({ serverId, agentId });
+}
 function HomeOverviewContent() {
   const overview = useHomeOverview();
   return (
@@ -15,9 +18,7 @@ function HomeOverviewContent() {
       sessions={overview.sessions}
       loading={overview.isInitialLoad}
       refresh={overview.refreshAll}
-      openSession={(serverId, agentId) => {
-        navigateToAgent({ serverId, agentId });
-      }}
+      openSession={openSession}
     />
   );
 }

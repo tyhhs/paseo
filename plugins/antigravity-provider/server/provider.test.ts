@@ -385,6 +385,13 @@ const completedToolCalls = [
     content: [{ type: "diff", path: "/repo/probe.txt", newText: "alpha\nbeta\ngamma\n" }],
   },
   {
+    toolCallId: "overwrite",
+    name: "write_file",
+    kind: "edit",
+    rawInput: { Path: "/repo/probe.txt", Content: "new", Overwrite: true },
+    content: [{ type: "diff", path: "/repo/probe.txt", oldText: "old", newText: "new" }],
+  },
+  {
     toolCallId: "edit",
     name: "edit_file",
     kind: "edit",
@@ -534,6 +541,12 @@ it.each(["live", "replay"] as const)(
         type: "write",
         filePath: "/repo/probe.txt",
         content: "alpha\nbeta\ngamma\n",
+      });
+      expect(completed.overwrite.detail).toMatchObject({
+        type: "edit",
+        filePath: "/repo/probe.txt",
+        oldString: "old",
+        newString: "new",
       });
       expect(completed.edit.detail).toEqual({
         type: "edit",

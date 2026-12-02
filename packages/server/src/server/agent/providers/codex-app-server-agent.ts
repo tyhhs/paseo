@@ -1,3 +1,5 @@
+import { TURN_CHANGES_TIMELINE } from "@getpaseo/protocol/turn-changes";
+import { PLUGIN_TIMELINE_DATA_MAX_BYTES } from "../agent-timeline-content.js";
 import { validateProviderOptions } from "../provider-options.js";
 import {
   getAgentStreamEventTurnId,
@@ -2278,6 +2280,7 @@ const TurnPlanUpdatedNotificationSchema = z
 
 const TurnDiffUpdatedNotificationSchema = z
   .object({
+    turnId: z.string().optional(),
     threadId: z.string().optional(),
     diff: z.string(),
   })
@@ -2510,9 +2513,11 @@ const ItemFileChangeOutputDeltaNotificationSchema = z
 const CodexEventTurnDiffNotificationSchema = z
   .object({
     ...CodexEventThreadIdFields,
+    ...CodexEventTurnIdFields,
     msg: z
       .object({
         ...CodexEventThreadIdFields,
+        ...CodexEventTurnIdFields,
         type: z.literal("turn_diff"),
         unified_diff: z.string().optional(),
         diff: z.string().optional(),
@@ -2549,7 +2554,7 @@ type ParsedCodexNotification =
       plan: Array<{ step: string | null; status: string | null }>;
       threadId: string | null;
     }
-  | { kind: "diff_updated"; diff: string; threadId: string | null }
+  | { kind: "diff_updated"; nativeTurnId?: string; diff: string; threadId: string | null }
   | { kind: "token_usage_updated"; tokenUsage: unknown; threadId: string | null }
   | { kind: "agent_message_delta"; itemId: string; delta: string; threadId: string | null }
   | { kind: "reasoning_delta"; itemId: string; delta: string; threadId: string | null }
@@ -2729,6 +2734,7 @@ const CodexNotificationSchema = z.union([
       ({ params }): ParsedCodexNotification => ({
         kind: "diff_updated",
         diff: params.diff,
+        nativeTurnId: params.turnId,
         threadId: params.threadId ?? null,
       }),
     ),
@@ -3098,6 +3104,7 @@ const CodexNotificationSchema = z.union([
       ({ params }): ParsedCodexNotification => ({
         kind: "diff_updated",
         diff: params.msg.unified_diff ?? params.msg.diff ?? "",
+        nativeTurnId: getCodexEventTurnId(params) ?? undefined,
         threadId: getCodexEventThreadId(params),
       }),
     ),
@@ -3439,6 +3446,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   > | null = null;
   private resolvedSandboxPolicy: Record<string, unknown> | null = null;
   private currentThreadId: string | null = null;
+  private latestTurnDiff = "";
   private currentTurnId: string | null = null;
   private pendingForegroundTurnIdentification: {
     foregroundTurnId: string;
@@ -5493,9 +5501,7 @@ export class CodexAppServerAgentSession implements AgentSession {
         this.handlePlanUpdatedNotification(parsed);
         return;
       case "diff_updated":
-        // NOTE: Codex app-server emits frequent `turn/diff/updated` notifications
-        // containing a full accumulated unified diff for the *entire turn*.
-        // This is not a concrete file-change tool call; it is progress telemetry.
+        this.handleTurnDiffUpdated(parsed);
         return;
       case "token_usage_updated":
         this.handleTokenUsageUpdatedNotification(parsed);
@@ -6142,6 +6148,9 @@ export class CodexAppServerAgentSession implements AgentSession {
       return;
     }
     this.completePendingRootCompactions();
+    if (this.currentTurnId && this.latestTurnDiff.trim()) {
+      this.emitTurnDiff(this.currentTurnId, this.latestTurnDiff);
+    }
     if (parsed.status === "failed") {
       this.emitEvent({
         type: "turn_failed",
@@ -6170,7 +6179,48 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.resetTurnTrackingState();
   }
 
+  private handleTurnDiffUpdated(
+    parsed: Extract<ParsedCodexNotification, { kind: "diff_updated" }>,
+  ): void {
+    if (
+      this.currentTurnId &&
+      (!parsed.nativeTurnId || parsed.nativeTurnId === this.currentTurnId)
+    ) {
+      this.latestTurnDiff = parsed.diff;
+    }
+  }
+
+  private emitTurnDiff(nativeTurnId: string, snapshot: string): void {
+    // Split large snapshots at the wire limit so history can page through the full diff.
+    let offset = 0;
+    let part = 0;
+    while (offset < snapshot.length) {
+      let diff = snapshot.slice(offset, offset + PLUGIN_TIMELINE_DATA_MAX_BYTES);
+      while (
+        Buffer.byteLength(JSON.stringify({ diff, part, last: false })) >
+        PLUGIN_TIMELINE_DATA_MAX_BYTES
+      ) {
+        diff = diff.slice(0, Math.floor(diff.length * 0.8));
+      }
+      offset += diff.length;
+      const last = offset === snapshot.length;
+      const single = last && part === 0;
+      this.emitEvent({
+        type: "timeline",
+        provider: CODEX_PROVIDER,
+        item: {
+          type: "plugin",
+          ...TURN_CHANGES_TIMELINE,
+          id: single ? nativeTurnId : nativeTurnId + "/" + part,
+          data: single ? { diff, truncated: false } : { diff, part, last },
+        },
+      });
+      part++;
+    }
+  }
+
   private resetTurnTrackingState(): void {
+    this.latestTurnDiff = "";
     this.latestPlanResult = null;
     this.emittedItemStartedIds.clear();
     this.emittedItemCompletedIds.clear();

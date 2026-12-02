@@ -1,3 +1,4 @@
+import { createTurnChangesProjection, isTurnChangesItem } from "./turn-changes";
 import { withoutCaptainTeamContext } from "@/utils/captain-team-context";
 import type { AssistantMessageItem, StreamItem, UserMessageItem } from "@/types/stream";
 import type { TimelineItemTransform } from "@/plugins/timeline/model";
@@ -48,6 +49,11 @@ function createTurnProcessProjection() {
     expanded: ReadonlySet<string>,
   ) {
     const final = items.at(-1);
+    if (isTurnChangesItem(final)) {
+      appendResponse(items.slice(0, -1), output, groups, messages, expanded);
+      output.push(final);
+      return;
+    }
     const start = items[0]?.kind === "user_message" ? 1 : 0;
     const finalId = final?.kind === "assistant_message" ? getStreamItemMessageId(final) : null;
     let end = finalId === null ? -1 : items.length - 1;
@@ -195,6 +201,7 @@ function isReusableBlock(block: AssistantMessageItem, source: AssistantMessageIt
 
 /** Source messages reach plugins before any Markdown splitting or Overview grouping. */
 export function createStreamPresentation() {
+  const projectChanges = createTurnChangesProjection();
   const projectTurnProcess = createTurnProcessProjection();
   const userMessageCache = new WeakMap<UserMessageItem, UserMessageItem>();
 
@@ -283,7 +290,8 @@ export function createStreamPresentation() {
     return blocks;
   }
 
-  return (input: PresentationInput) => {
+  return (source: PresentationInput) => {
+    const input = { ...source, ...projectChanges(source.tail, source.head, source.isTurnActive) };
     // Retained history is not reprojected or regrouped on each live text update.
     if (historySource !== input.tail || historyTransform !== input.transform) {
       // One rendering path: history splits the same way the live head does, and

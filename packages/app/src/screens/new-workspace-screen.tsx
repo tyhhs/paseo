@@ -42,7 +42,7 @@ import { ensureCheckoutStatus } from "@/git/checkout-status-cache";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { resolveTerminalProfiles } from "@getpaseo/protocol/terminal-profiles";
 import type { TerminalProfile } from "@getpaseo/protocol/messages";
-import { LaunchControl } from "@/new-workspace-launch/launch-control";
+import { LaunchControl, type LaunchControlProps } from "@/new-workspace-launch/launch-control";
 import { resolveLaunchTarget, type LaunchTarget } from "@/new-workspace-launch/target";
 import { useTerminalComposerState } from "@/new-workspace-launch/composer-state";
 import { runCreateTerminalWorkspace } from "./new-workspace-terminal";
@@ -1415,13 +1415,7 @@ interface NewWorkspaceFormStackInput {
     renderOption: RefPickerRenderOption;
     showRefPicker: boolean;
   };
-  launch: {
-    serverId: string;
-    target: LaunchTarget;
-    onChange: (target: LaunchTarget) => void;
-    profiles: readonly TerminalProfile[];
-    disabled: boolean;
-  };
+  launch: Omit<LaunchControlProps, "badgePressableStyle">;
 }
 
 function useNewWorkspaceFormStack(input: NewWorkspaceFormStackInput): ReactElement {
@@ -1590,16 +1584,7 @@ function useNewWorkspaceFormStack(input: NewWorkspaceFormStackInput): ReactEleme
     </View>
   ) : null;
 
-  const launchControl = (
-    <LaunchControl
-      serverId={launch.serverId}
-      target={launch.target}
-      onChange={launch.onChange}
-      profiles={launch.profiles}
-      disabled={launch.disabled}
-      badgePressableStyle={badgePressableStyle}
-    />
-  );
+  const launchControl = <LaunchControl {...launch} badgePressableStyle={badgePressableStyle} />;
 
   return isCompact ? (
     <View testID="new-workspace-ref-picker-row" style={styles.formStack} pointerEvents="box-none">
@@ -2122,13 +2107,28 @@ export function NewWorkspaceScreen({
             payload,
             ensureWorkspace: async (request) => (await ensureWorkspace(request)).workspace,
             serverId: selectedServerId,
-            navigate: (targetServerId, workspaceId) => {
+            navigate: (targetServerId, workspaceId, cwd) => {
               if (!isStillOnCreateScreen()) {
                 return;
               }
               outcome = "navigated";
               leaveFullscreen();
-              navigateToWorkspace({ serverId: targetServerId, workspaceId });
+              navigateToWorkspace({
+                serverId: targetServerId,
+                workspaceId,
+                target:
+                  manualLaunchTarget?.kind === "chat" && composerState?.selectedProvider
+                    ? {
+                        kind: "draft",
+                        draftId: generateDraftId(),
+                        setup: buildWorkspaceDraftSetupFromComposer({
+                          cwd,
+                          provider: composerState.selectedProvider,
+                          composerState,
+                        }),
+                      }
+                    : undefined,
+              });
             },
           });
           // Nothing navigated, so this screen may still be mounted under another route. Release
@@ -2178,6 +2178,7 @@ export function NewWorkspaceScreen({
       forkDraftSetup,
       isStillOnCreateScreen,
       launchTarget,
+      manualLaunchTarget,
       leaveFullscreen,
       selectedServerId,
       supportsForgeSearch,
@@ -2372,6 +2373,7 @@ export function NewWorkspaceScreen({
       serverId: selectedServerId,
       target: launchTarget,
       onChange: setManualLaunchTarget,
+      agentSelection: composerState,
       profiles: terminalProfiles,
       disabled: isPending,
     },

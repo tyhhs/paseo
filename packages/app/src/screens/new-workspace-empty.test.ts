@@ -6,24 +6,21 @@ import { isEmptyWorkspaceSubmission, runCreateEmptyWorkspace } from "./new-works
 function payload(
   input: { text?: string; attachments?: ComposerAttachment[] } = {},
 ): MessagePayload {
-  return { text: input.text ?? "", attachments: input.attachments ?? [], cwd: "/sample/repo" };
-}
-
-function createRecordingNavigate() {
-  const recorded: Array<{ serverId: string; workspaceId: string }> = [];
   return {
-    recorded,
-    navigate: (serverId: string, workspaceId: string) => {
-      recorded.push({ serverId, workspaceId });
-    },
+    text: input.text ?? "",
+    attachments: input.attachments ?? [],
+    cwd: "/sample/repo",
   };
 }
 
 describe("runCreateEmptyWorkspace", () => {
   it("creates a workspace without prompt or attachments and navigates to it", async () => {
-    const workspace = { id: "workspace-123" };
+    const workspace = {
+      id: "workspace-123",
+      workspaceDirectory: "/sample/worktree",
+    };
     const ensureWorkspace = vi.fn().mockResolvedValue(workspace);
-    const { navigate, recorded } = createRecordingNavigate();
+    const navigate = vi.fn();
 
     await runCreateEmptyWorkspace({
       payload: payload(),
@@ -39,7 +36,7 @@ describe("runCreateEmptyWorkspace", () => {
       attachments: [],
       withInitialAgent: false,
     });
-    expect(recorded).toEqual([{ serverId: "server-abc", workspaceId: "workspace-123" }]);
+    expect(navigate).toHaveBeenCalledWith("server-abc", "workspace-123", "/sample/worktree");
   });
 });
 

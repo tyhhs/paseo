@@ -14,19 +14,21 @@ import { ExecutionDiagnosticPageView, type DiagnosticSessionRow } from "./page-v
 export function ExecutionDiagnosticPage() {
   const router = useRouter();
   const { t } = useTranslation();
+  const goBack = useCallback(
+    () => router.replace(buildSettingsSectionRoute("diagnostics")),
+    [router],
+  );
   return getIsElectronMac() ? (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        onPress={() => router.replace(buildSettingsSectionRoute("diagnostics"))}
-      >
+      <Button size="sm" variant="ghost" onPress={goBack}>
         {t("executionDiagnostics.backToDiagnostics")}
       </Button>
       <ConnectedDiagnosticPage />
     </>
   ) : null;
 }
+const getRecord = (hostId: string, agentId: string) => diagnosticCache.get(hostId, agentId);
+const clearRecords = () => diagnosticCache.clear();
 function ConnectedDiagnosticPage() {
   const { t } = useTranslation();
   const hosts = useHosts();
@@ -69,21 +71,21 @@ function ConnectedDiagnosticPage() {
     },
     [],
   );
-  const selectHost = (id: string) => {
+  const selectHost = useCallback((id: string) => {
     generation.current++;
     setSelected(null);
     setHistoryWindow(undefined);
     setSearch("");
     setDebouncedSearch("");
     setHost(id);
-  };
-  const selectSession = (session: DiagnosticSessionRow) => {
+  }, []);
+  const selectSession = useCallback((session: DiagnosticSessionRow) => {
     generation.current++;
     setSelected(session);
     setHistoryWindow(undefined);
     setLoading(false);
     setFailed(false);
-  };
+  }, []);
   const loadHistory = useCallback(
     async (older = false) => {
       if (!selected || loading) return;
@@ -128,25 +130,19 @@ function ConnectedDiagnosticPage() {
         sessions={historyList.agents.filter((agent) => agent.serverId === serverId)}
         selected={selected}
         selectSession={selectSession}
-        records={(hostId, agentId) => diagnosticCache.get(hostId, agentId)}
+        records={getRecord}
         revision={revision}
         loading={historyList.isLoading || historyList.isLoadingMore}
         listFailed={historyList.isError || historyList.hostErrors.length > 0}
         hasMore={historyList.hasMore}
         loadMore={historyList.loadMore}
-        refresh={() => {
-          void historyList.refreshAll();
-        }}
+        refresh={historyList.refreshAll}
         loadingHistory={loading}
         historyFailed={failed}
         connected={connected}
         hasOlder={Boolean(historyWindow?.hasOlder)}
-        loadHistory={(older) => {
-          void loadHistory(older);
-        }}
-        clear={() => {
-          diagnosticCache.clear();
-        }}
+        loadHistory={loadHistory}
+        clear={clearRecords}
       />
     </SettingsSection>
   );

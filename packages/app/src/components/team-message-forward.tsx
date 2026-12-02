@@ -1,9 +1,17 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { executionMember, type TeamMember } from "@getpaseo/protocol/workspace-team";
 import { Forward } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
-import { StyleSheet, useUnistyles } from "react-native-unistyles";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { v4 as uuid } from "uuid";
 import { teamMentionCandidates } from "@/composer/team-mentions";
 import { useToast } from "@/contexts/toast-api-context";
@@ -17,7 +25,18 @@ import { FormTextInput } from "./ui/form-field";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
+const ThemedForward = withUnistyles(Forward, (theme) => ({ color: theme.colors.foregroundMuted }));
 const ForwardContext = createContext<((text: string) => void) | null>(null);
+
+function canForward(context: WorkspaceTeamContextValue | null, recipients: TeamMember[]) {
+  const team = context?.team;
+  return (
+    context?.supportsGroups &&
+    team?.captainId &&
+    (team.status ?? "active") === "active" &&
+    recipients.length > 0
+  );
+}
 
 export function TeamMessageForwardProvider({
   serverId,
@@ -35,11 +54,7 @@ export function TeamMessageForwardProvider({
     return !member.removing && execution.serverId === serverId && execution.agentId === agentId;
   });
   const recipients = sender && team ? teamMentionCandidates(team.members, sender.id) : [];
-  const enabled =
-    context?.supportsGroups &&
-    team?.captainId &&
-    (team.status ?? "active") === "active" &&
-    recipients.length > 0;
+  const enabled = canForward(context, recipients);
   const scope = JSON.stringify([
     context?.ownerServerId,
     context?.workspaceId,
@@ -92,44 +107,44 @@ function ForwardRecipientSheet({
   const invalidOriginal = !text.trim() || text.length > 40_000;
   const tooLong = prompt.length > 40_000;
   const invalid = invalidOriginal || tooLong;
-  async function forward(member: TeamMember) {
-    if (busy.current || invalid) return;
-    busy.current = true;
-    setPending(member.id);
-    try {
-      const attemptKey = JSON.stringify([member.id, prompt]);
-      const groupId = attempts.current.get(attemptKey) ?? uuid();
-      attempts.current.set(attemptKey, groupId);
-      const result = await execute({
-        kind: "start_group",
-        groupId,
-        mode: "addressed",
-        senderId,
-        memberIds: [member.id],
-        memberPrompts: { [member.id]: prompt },
-        prompt,
-      });
-      if (!result.groups?.some((group) => group.id === groupId)) {
-        throw new Error(t("workspace.team.group.unconfirmed"));
+  const forward = useCallback(
+    async (member: TeamMember) => {
+      if (busy.current || invalid) return;
+      busy.current = true;
+      setPending(member.id);
+      try {
+        const attemptKey = JSON.stringify([member.id, prompt]);
+        const groupId = attempts.current.get(attemptKey) ?? uuid();
+        attempts.current.set(attemptKey, groupId);
+        const result = await execute({
+          kind: "start_group",
+          groupId,
+          mode: "addressed",
+          senderId,
+          memberIds: [member.id],
+          memberPrompts: { [member.id]: prompt },
+          prompt,
+        });
+        if (!result.groups?.some((group) => group.id === groupId)) {
+          throw new Error(t("workspace.team.group.unconfirmed"));
+        }
+        toast.show(t("message.forward.sent", { alias: member.alias }), { variant: "success" });
+        onClose();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+      } finally {
+        busy.current = false;
+        setPending(null);
       }
-      toast.show(t("message.forward.sent", { alias: member.alias }), { variant: "success" });
-      onClose();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      busy.current = false;
-      setPending(null);
-    }
-  }
+    },
+    [execute, invalid, onClose, prompt, senderId, t, toast],
+  );
+  const header = useMemo(() => ({ title: t("message.forward.title") }), [t]);
+  const close = useCallback(() => {
+    if (!busy.current) onClose();
+  }, [onClose]);
   return (
-    <AdaptiveModalSheet
-      visible
-      header={{ title: t("message.forward.title") }}
-      onClose={() => {
-        if (!busy.current) onClose();
-      }}
-      desktopMaxWidth={420}
-    >
+    <AdaptiveModalSheet visible header={header} onClose={close} desktopMaxWidth={420}>
       <Text numberOfLines={3} style={styles.preview}>
         {invalidOriginal ? t("message.forward.invalid") : text}
       </Text>
@@ -150,37 +165,59 @@ function ForwardRecipientSheet({
         </Text>
       )}
       {recipients.map((member) => (
-        <Button
+        <RecipientButton
           key={member.id}
-          variant="ghost"
-          style={styles.recipient}
+          member={member}
+          forward={forward}
           disabled={pending !== null || invalid}
           loading={pending === member.id}
-          onPress={() => void forward(member)}
-        >
-          {`@${member.alias}`}
-        </Button>
+        />
       ))}
     </AdaptiveModalSheet>
+  );
+}
+
+function RecipientButton({
+  member,
+  forward,
+  disabled,
+  loading,
+}: {
+  member: TeamMember;
+  forward: (member: TeamMember) => Promise<void>;
+  disabled: boolean;
+  loading: boolean;
+}) {
+  const onPress = useCallback(() => void forward(member), [forward, member]);
+  return (
+    <Button
+      variant="ghost"
+      style={styles.recipient}
+      disabled={disabled}
+      loading={loading}
+      onPress={onPress}
+    >
+      {`@${member.alias}`}
+    </Button>
   );
 }
 
 export function TeamMessageForwardButton({ getContent }: { getContent: () => string }) {
   const open = useContext(ForwardContext);
   const { t } = useTranslation();
-  const { theme } = useUnistyles();
+  const handlePress = useCallback(() => open?.(getContent()), [open, getContent]);
   if (!open) return null;
   const label = t("message.forward.title");
   return (
     <Tooltip delayDuration={250} enabledOnDesktop enabledOnMobile={false}>
       <TooltipTrigger asChild>
         <Pressable
-          onPress={() => open(getContent())}
+          onPress={handlePress}
           accessibilityRole="button"
           accessibilityLabel={label}
           style={styles.trigger}
         >
-          <Forward size={ICON_SIZE.sm} color={theme.colors.foregroundMuted} />
+          <ThemedForward size={ICON_SIZE.sm} />
         </Pressable>
       </TooltipTrigger>
       <TooltipContent side="top">
