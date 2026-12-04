@@ -96,3 +96,7 @@ app.json
 
 # Project-local Serena configuration and memories.
 .serena/
+
+# Local indexing and editor artifacts.
+.codegraph/
+.cursor/

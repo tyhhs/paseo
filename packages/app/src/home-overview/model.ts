@@ -60,7 +60,11 @@ export function buildHomeSessions(
     const host = hostById.get(agent.serverId);
     // Executors belong to an existing conversation anchor; preparing/retrying a
     // host change must not manufacture extra user-visible sessions.
-    if (!host || agent.archivedAt || agent.labels["paseo.conversation.executor"]) continue;
+    if (
+      !host || agent.archivedAt ||
+      agent.labels["paseo.conversation.executor"] ||
+      agent.labels["paseo.feishu.reply"] === "true"
+    ) continue;
     const state = homeSessionState(agent, host.fresh);
     const active =
       state === "unknown"

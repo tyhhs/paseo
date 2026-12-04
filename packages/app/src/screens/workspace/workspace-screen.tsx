@@ -1242,6 +1242,9 @@ function WorkspaceScreenContent({
   const workspaceLayout = useWorkspaceLayoutStore((state) =>
     persistenceKey ? (state.layoutByWorkspace[persistenceKey] ?? null) : null,
   );
+  const renderedConversationId = useWorkspaceLayoutStore((state) =>
+    persistenceKey ? activeConversation(state, persistenceKey)?.id : undefined,
+  );
   const unfocusedPaneId = useWorkspaceLayoutStore((state) =>
     persistenceKey ? state.focusRestorationByWorkspace[persistenceKey]?.restorePaneId : undefined,
   );
@@ -1463,6 +1466,7 @@ function WorkspaceScreenContent({
       const draft = normalizeWorkspaceTabTarget({
         kind: "draft",
         draftId: trimNonEmpty(input?.draftId) ?? generateDraftId(),
+        chooseModel: true,
         independent: true,
       });
       invariant(draft?.kind === "draft", "Draft tab target must be valid");
@@ -1864,6 +1868,7 @@ function WorkspaceScreenContent({
         openTarget({
           kind: "draft",
           draftId: generateDraftId(),
+          chooseModel: true,
           independent: true,
         });
         return;
@@ -1959,7 +1964,7 @@ function WorkspaceScreenContent({
     [navigateToTabId],
   );
 
-  const handleCreateSplit = useStableEvent(
+  const handleCreateSplit = useCallback(
     async (input: {
       targetPaneId: string;
       position: "left" | "right" | "top" | "bottom";
@@ -1967,8 +1972,7 @@ function WorkspaceScreenContent({
     }) => {
       if (!persistenceKey) return;
       const store = useWorkspaceLayoutStore;
-      const conversation = activeConversation(store.getState(), persistenceKey);
-      if (!conversation) {
+      if (!renderedConversationId) {
         if (sessionTeams) {
           toast.show(t("common.states.loading"));
         } else if (input.tabId) {
@@ -1984,9 +1988,9 @@ function WorkspaceScreenContent({
       }
       try {
         const result = await splitConversationMember(
-          store.getState,
+          store,
           persistenceKey,
-          conversation.id,
+          renderedConversationId,
           input,
           (id) => client.workspaceTeam(normalizedWorkspaceId, { kind: "read" }, id),
         );
@@ -1995,6 +1999,17 @@ function WorkspaceScreenContent({
         toast.error(String(error));
       }
     },
+    [
+      persistenceKey,
+      renderedConversationId,
+      sessionTeams,
+      client,
+      normalizedWorkspaceId,
+      splitWorkspacePane,
+      splitWorkspacePaneEmpty,
+      toast,
+      t,
+    ],
   );
 
   const killTerminalAsync = killTerminalMutation.mutateAsync;

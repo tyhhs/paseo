@@ -253,4 +253,24 @@ describe("HostPluginsPage", () => {
     await waitFor(() => expect(client.getPluginLogs).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("No plugin output yet")).toBeDefined();
   });
+
+  it("installs bundled feishu-assistant and enables plugins when disabled", async () => {
+    const client = createClient();
+    client.getDaemonConfig.mockResolvedValue({ config: { pluginsEnabled: false } });
+    client.installPluginSource.mockResolvedValue({
+      ...plugin(),
+      id: "feishu-assistant",
+    });
+    renderPage(client);
+
+    const button = await screen.findByRole("button", { name: "安装飞书助手" });
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(client.patchDaemonConfig).toHaveBeenCalledWith({ pluginsEnabled: true }),
+    );
+    expect(client.installPluginSource).toHaveBeenCalledWith({
+      source: "bundled:feishu-assistant",
+    });
+  });
 });

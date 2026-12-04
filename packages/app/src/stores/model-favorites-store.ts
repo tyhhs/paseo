@@ -16,6 +16,7 @@ export type ModelFavorite = z.infer<typeof favorite>;
 interface State {
   favorites: ModelFavorite[];
   toggle(model: ModelFavorite): void;
+  remove(provider: string, modelIds: readonly string[]): void;
 }
 
 export const useModelFavorites = create<State>()(
@@ -30,6 +31,15 @@ export const useModelFavorites = create<State>()(
           if (remaining.length < state.favorites.length) return { favorites: remaining };
           if (remaining.length >= MAX_MODEL_FAVORITES) return state;
           return { favorites: [...remaining, { provider, modelId, providerLabel, modelLabel }] };
+        }),
+      remove: (provider, modelIds) =>
+        set((state) => {
+          if (!modelIds.length) return state;
+          const ids = new Set(modelIds);
+          const remaining = state.favorites.filter(
+            (entry) => entry.provider !== provider || !ids.has(entry.modelId),
+          );
+          return remaining.length === state.favorites.length ? state : { favorites: remaining };
         }),
     }),
     {

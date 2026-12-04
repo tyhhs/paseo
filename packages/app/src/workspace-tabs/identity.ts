@@ -42,6 +42,7 @@ export function normalizeWorkspaceTabTarget(
       kind: "draft",
       draftId,
       ...(setup && { setup }),
+      ...(value.chooseModel && { chooseModel: true }),
       ...(value.independent === true && { independent: true }),
     };
   }
@@ -139,7 +140,7 @@ export function workspaceTabTargetsEqual(
     return scopedTargetsEqual(left, right);
   }
   if (left.kind === "draft" && right.kind === "draft") {
-    return left.draftId === right.draftId && workspaceDraftTabSetupsEqual(left.setup, right.setup);
+    return draftTargetsEqual(left, right);
   }
   if (left.kind === "agent" && right.kind === "agent") {
     return left.agentId === right.agentId;
@@ -193,10 +194,13 @@ function secondaryWorkspaceTabTargetsEqual(
   return false;
 }
 
-function workspaceDraftTabSetupsEqual(
-  left: WorkspaceDraftTabSetup | undefined,
-  right: WorkspaceDraftTabSetup | undefined,
+function draftTargetsEqual(
+  a: Extract<WorkspaceTabTarget, { kind: "draft" }>,
+  b: Extract<WorkspaceTabTarget, { kind: "draft" }>,
 ): boolean {
+  if (a.draftId !== b.draftId || a.chooseModel !== b.chooseModel) return false;
+  const left = a.setup;
+  const right = b.setup;
   if (!left || !right) {
     return left === right;
   }

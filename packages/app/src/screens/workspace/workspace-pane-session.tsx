@@ -204,7 +204,12 @@ export function WorkspacePaneSession({ children }: { children: ReactNode }) {
           destination.kind === "replace" ? pane.retargetCurrentTab(target) : pane.openTab(target);
         if (selection.kind === "target") return open(selection.target);
         if (selection.kind === "agent")
-          return open({ kind: "draft", draftId: generateDraftId(), independent: true });
+          return open({
+            kind: "draft",
+            draftId: generateDraftId(),
+            chooseModel: true,
+            independent: true,
+          });
         if (
           selection.kind !== "terminal" ||
           !client ||

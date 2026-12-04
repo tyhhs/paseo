@@ -157,10 +157,11 @@ describe("cross-host Home overview", () => {
       { serverId: "vm", label: "devbox", connected: true, fresh: true },
     ];
     const agents = [
-      overviewAgent(),
+      overviewAgent({ title: "飞书 · 产品群" }),
       overviewAgent({ serverId: "vm", serverLabel: "devbox", status: "running" }),
       overviewAgent({ id: "archived", archivedAt: new Date() }),
       overviewAgent({ serverId: "removed" }),
+      overviewAgent({ id: "feishu", title: "飞书 · 产品群", labels: { "paseo.feishu.reply": "true" } }),
     ];
     expect(
       buildHomeSessions(agents, hosts).map((row) => [row.agent.serverId, row.agent.id]),

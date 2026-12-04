@@ -847,6 +847,43 @@ test("maps tool_result content shapes into deterministic string output", async (
   }
 });
 
+test("keeps SDK authentication errors out of assistant replies", async () => {
+  const session = await createSession();
+  const internal: {
+    translateMessageToEvents(message: Record<string, unknown>): AgentStreamEvent[];
+  } = asInternals(session);
+  try {
+    const assistant = internal.translateMessageToEvents({
+      type: "assistant",
+      error: "authentication_failed",
+      message: { content: "Failed to authenticate" },
+    });
+    expect(assistant).toContainEqual({
+      type: "timeline",
+      provider: "claude",
+      item: { type: "error", message: "authentication_failed" },
+    });
+    const result = internal.translateMessageToEvents({
+      type: "result",
+      subtype: "success",
+      is_error: true,
+      result: "Failed to authenticate",
+      usage: buildUsage(),
+      total_cost_usd: 0,
+    });
+    expect(result).toContainEqual(
+      expect.objectContaining({ type: "turn_failed", error: "Failed to authenticate" }),
+    );
+    expect(
+      [...assistant, ...result].some(
+        (e) => e.type === "timeline" && e.item.type === "assistant_message",
+      ),
+    ).toBe(false);
+  } finally {
+    await session.close();
+  }
+});
+
 test("Grep tool_result string content flows to a search detail with content", async () => {
   const session = await createSession();
   const internal: {

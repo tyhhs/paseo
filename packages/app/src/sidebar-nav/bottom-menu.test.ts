@@ -3,6 +3,26 @@ import { BOTTOM_MENU_IDS, resolveBottomMenuItems } from "./bottom-menu";
 import { moveSidebarNavItem, setSidebarNavItemVisible } from "./model";
 
 describe("bottom menu preferences", () => {
+  it("places a toolbar plugin after hosts and restores its position and visibility on re-enable", () => {
+    const group = {
+      kind: "item" as const,
+      key: "feishu",
+      pluginId: "feishu-assistant",
+      contributionId: "inbox",
+      title: "飞书助手",
+      targets: [],
+    };
+    const empty = { sidebarNavItems: [], bottomMenuItems: [] };
+    const key = "plugin:feishu-assistant:inbox";
+    expect(
+      resolveBottomMenuItems(empty, [group])
+        .map((i) => i.key)
+        .slice(-2),
+    ).toEqual(["hosts", key]);
+    const saved = { ...empty, bottomMenuItems: [{ key, visible: false }] };
+    expect(resolveBottomMenuItems(saved).some((i) => i.key === key)).toBe(false);
+    expect(resolveBottomMenuItems(saved, [group])[0]).toMatchObject({ key, visible: false });
+  });
   it("shows all seven icons by default and migrates the old navigation order", () => {
     expect(resolveBottomMenuItems({ bottomMenuItems: [], sidebarNavItems: [] })).toEqual(
       BOTTOM_MENU_IDS.map((key) => ({ key, visible: true })),

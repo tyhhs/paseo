@@ -1,6 +1,14 @@
 import { formatPluginInstallation } from "@getpaseo/protocol/plugin-source-reference";
 import { PluginSettingsMenuItems } from "@/plugins/settings";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
@@ -34,6 +42,8 @@ import { confirmDialog } from "@/utils/confirm-dialog";
 
 const pluginQueryKey = (serverId: string) => ["plugins", serverId] as const;
 const PLUGIN_SOURCE_DOCS_URL = "https://paseo.sh/docs/plugins/reference#plugin-sources";
+const FEISHU_PLUGIN_ID = "feishu-assistant";
+const BUNDLED_FEISHU_SOURCE = "bundled:feishu-assistant";
 type PluginRowAction = "reload" | "enable" | "disable" | "remove";
 
 function errorMessage(error: unknown): string {
@@ -264,6 +274,180 @@ function PluginLogsSheet({
   );
 }
 
+function PluginCatalogSection({
+  pageState,
+  serverId,
+  plugins,
+  error,
+  pending,
+  pendingPluginId,
+  pendingAction,
+  onRetry,
+  onAction,
+  onOpenLogs,
+  supportsLogs,
+}: {
+  pageState: ReturnType<typeof resolvePluginPageState>;
+  serverId: string;
+  plugins: PluginListItem[] | undefined;
+  error: unknown;
+  pending: boolean;
+  pendingPluginId?: string;
+  pendingAction?: string;
+  onRetry(): void;
+  onAction(action: PluginRowAction, plugin: PluginListItem): void;
+  onOpenLogs(pluginId: string): void;
+  supportsLogs: boolean;
+}) {
+  const { t } = useTranslation();
+  if (pageState === "loading") {
+    return <Alert size="sm" title={t("settings.plugins.states.loading")} />;
+  }
+  if (pageState === "error") {
+    return (
+      <Alert
+        size="sm"
+        variant="error"
+        title={t("settings.plugins.states.errorTitle")}
+        description={errorMessage(error)}
+      >
+        <Button variant="outline" size="sm" onPress={onRetry}>
+          {t("settings.plugins.states.retry")}
+        </Button>
+      </Alert>
+    );
+  }
+  return (
+    <SettingsCard>
+      {plugins?.length ? (
+        plugins.map((plugin) => (
+          <PluginRow
+            key={plugin.id}
+            serverId={serverId}
+            plugin={plugin}
+            clientError={pluginRegistry.getEvaluationError(serverId, plugin.id)}
+            pending={pending}
+            pendingAction={
+              pending && pendingPluginId === plugin.id
+                ? pluginRowAction(pendingAction)
+                : undefined
+            }
+            onAction={onAction}
+            onOpenLogs={onOpenLogs}
+            supportsLogs={supportsLogs}
+          />
+        ))
+      ) : (
+        <View style={styles.empty}>
+          <Text style={settingsStyles.rowHint}>{t("settings.plugins.states.empty")}</Text>
+        </View>
+      )}
+    </SettingsCard>
+  );
+}
+
+function BundledFeishuInstallCard({
+  installing,
+  disabled,
+  onInstall,
+}: {
+  installing: boolean;
+  disabled: boolean;
+  onInstall(): void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SettingsCard>
+      <SettingsRow
+        label="飞书助手"
+        hint="随包内置插件，安装时会自动开启主机插件功能"
+        testID="bundled-feishu-install-row"
+      >
+        <Button
+          size="sm"
+          onPress={onInstall}
+          disabled={disabled}
+          testID="bundled-feishu-install-button"
+        >
+          {installing ? t("settings.plugins.installing") : "安装飞书助手"}
+        </Button>
+      </SettingsRow>
+    </SettingsCard>
+  );
+}
+
+function PluginSourceInstallCard({
+  supported,
+  resetKey,
+  canSubmit,
+  pending,
+  installing,
+  docsLink,
+  onChangeSource,
+  onInstall,
+}: {
+  supported: boolean;
+  resetKey: number;
+  canSubmit: boolean;
+  pending: boolean;
+  installing: boolean;
+  docsLink: ReactNode;
+  onChangeSource(value: string): void;
+  onInstall(): void;
+}) {
+  const { t } = useTranslation();
+  if (!supported) {
+    return (
+      <Alert
+        size="sm"
+        variant="warning"
+        title={t("settings.plugins.states.sourceUpdateTitle")}
+      />
+    );
+  }
+  return (
+    <View style={[settingsStyles.card, styles.install]}>
+      <Field label={t("settings.plugins.sourceLabel")} trailing={docsLink}>
+        <FormTextInput
+          initialValue=""
+          resetKey={resetKey}
+          onChangeText={onChangeSource}
+          placeholder={t("settings.plugins.sourcePlaceholder")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!pending}
+          accessibilityLabel={t("settings.plugins.sourceLabel")}
+        />
+      </Field>
+      <Button onPress={onInstall} disabled={!canSubmit || pending}>
+        {installing ? t("settings.plugins.installing") : t("settings.plugins.install")}
+      </Button>
+    </View>
+  );
+}
+
+function shouldShowBundledFeishu({
+  bundledSupported,
+  sourceSupported,
+  loading,
+  error,
+  plugins,
+}: {
+  bundledSupported: boolean;
+  sourceSupported: boolean;
+  loading: boolean;
+  error: boolean;
+  plugins: PluginListItem[] | undefined;
+}) {
+  return (
+    bundledSupported &&
+    sourceSupported &&
+    !loading &&
+    !error &&
+    !plugins?.some((plugin) => plugin.id === FEISHU_PLUGIN_ID)
+  );
+}
+
 export function HostPluginsPage({ serverId }: { serverId: string }) {
   const { t } = useTranslation();
   const client = useHostRuntimeClient(serverId);
@@ -273,6 +457,7 @@ export function HostPluginsPage({ serverId }: { serverId: string }) {
   const sourceInstallSupported = useHostFeature(serverId, "pluginSourceInstallation");
   // COMPAT(pluginLogs): added in v0.4.0, remove gate after 2027-08-16.
   const logsSupported = useHostFeature(serverId, "pluginLogs");
+  const bundledFeishuSupported = useHostFeature(serverId, "bundledFeishuAssistant");
   const { config, patchConfig } = useDaemonConfig(serverId);
   const refreshQueue = useRef(Promise.resolve());
   useInstalledPlugins();
@@ -360,6 +545,28 @@ export function HostPluginsPage({ serverId }: { serverId: string }) {
       },
     });
   }, [client, installForm, installState.canSubmit, mutation, sourceInstallSupported, t]);
+  const installBundledFeishu = useCallback(() => {
+    if (!client || !bundledFeishuSupported) return;
+    setFeedback(null);
+    mutation.mutate({
+      action: "install-bundled-feishu",
+      pluginId: FEISHU_PLUGIN_ID,
+      run: async () => {
+        if (config?.pluginsEnabled !== true) {
+          await patchConfig({ pluginsEnabled: true });
+        }
+        const installed = await client.installPluginSource({ source: BUNDLED_FEISHU_SOURCE });
+        return t("settings.plugins.feedback.installed", { id: installed.id });
+      },
+    });
+  }, [bundledFeishuSupported, client, config?.pluginsEnabled, mutation, patchConfig, t]);
+  const showBundledFeishu = shouldShowBundledFeishu({
+    bundledSupported: bundledFeishuSupported,
+    sourceSupported: sourceInstallSupported,
+    loading: plugins.isLoading,
+    error: plugins.isError,
+    plugins: plugins.data,
+  });
   const action = useCallback(
     (name: PluginRowAction, plugin: PluginListItem) => {
       if (!client) return;
@@ -424,50 +631,6 @@ export function HostPluginsPage({ serverId }: { serverId: string }) {
     return <Alert size="md" variant="warning" title={t("settings.plugins.states.updateTitle")} />;
   }
 
-  let catalogContent = <Alert size="sm" title={t("settings.plugins.states.loading")} />;
-  if (pageState === "error") {
-    catalogContent = (
-      <Alert
-        size="sm"
-        variant="error"
-        title={t("settings.plugins.states.errorTitle")}
-        description={errorMessage(plugins.error)}
-      >
-        <Button variant="outline" size="sm" onPress={retry}>
-          {t("settings.plugins.states.retry")}
-        </Button>
-      </Alert>
-    );
-  } else if (pageState !== "loading") {
-    catalogContent = (
-      <SettingsCard>
-        {plugins.data?.length ? (
-          plugins.data.map((plugin) => {
-            const clientError = pluginRegistry.getEvaluationError(serverId, plugin.id);
-            const pending = mutation.isPending && mutation.variables?.pluginId === plugin.id;
-            return (
-              <PluginRow
-                key={plugin.id}
-                serverId={serverId}
-                plugin={plugin}
-                clientError={clientError}
-                pending={mutation.isPending}
-                pendingAction={pending ? pluginRowAction(mutation.variables?.action) : undefined}
-                onAction={action}
-                onOpenLogs={setLogsPluginId}
-                supportsLogs={logsSupported}
-              />
-            );
-          })
-        ) : (
-          <View style={styles.empty}>
-            <Text style={settingsStyles.rowHint}>{t("settings.plugins.states.empty")}</Text>
-          </View>
-        )}
-      </SettingsCard>
-    );
-  }
-
   return (
     <View>
       <SettingsSection title={t("settings.plugins.title")}>
@@ -491,33 +654,23 @@ export function HostPluginsPage({ serverId }: { serverId: string }) {
             />
           </View>
         </View>
-        {sourceInstallSupported ? (
-          <View style={[settingsStyles.card, styles.install]}>
-            <Field label={t("settings.plugins.sourceLabel")} trailing={sourceDocsLink}>
-              <FormTextInput
-                initialValue=""
-                resetKey={installState.resetKey}
-                onChangeText={installForm.setSource}
-                placeholder={t("settings.plugins.sourcePlaceholder")}
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!mutation.isPending}
-                accessibilityLabel={t("settings.plugins.sourceLabel")}
-              />
-            </Field>
-            <Button onPress={install} disabled={!installState.canSubmit || mutation.isPending}>
-              {mutation.isPending && mutation.variables?.action === "install"
-                ? t("settings.plugins.installing")
-                : t("settings.plugins.install")}
-            </Button>
-          </View>
-        ) : (
-          <Alert
-            size="sm"
-            variant="warning"
-            title={t("settings.plugins.states.sourceUpdateTitle")}
+        <PluginSourceInstallCard
+          supported={sourceInstallSupported}
+          resetKey={installState.resetKey}
+          canSubmit={installState.canSubmit}
+          pending={mutation.isPending}
+          installing={mutation.isPending && mutation.variables?.action === "install"}
+          docsLink={sourceDocsLink}
+          onChangeSource={installForm.setSource}
+          onInstall={install}
+        />
+        {showBundledFeishu ? (
+          <BundledFeishuInstallCard
+            installing={mutation.isPending && mutation.variables?.action === "install-bundled-feishu"}
+            disabled={mutation.isPending}
+            onInstall={installBundledFeishu}
           />
-        )}
+        ) : null}
         {feedback ? (
           <Alert
             size="sm"
@@ -526,7 +679,19 @@ export function HostPluginsPage({ serverId }: { serverId: string }) {
             testID="plugin-management-feedback"
           />
         ) : null}
-        {catalogContent}
+        <PluginCatalogSection
+          pageState={pageState}
+          serverId={serverId}
+          plugins={plugins.data}
+          error={plugins.error}
+          pending={mutation.isPending}
+          pendingPluginId={mutation.variables?.pluginId}
+          pendingAction={mutation.variables?.action}
+          onRetry={retry}
+          onAction={action}
+          onOpenLogs={setLogsPluginId}
+          supportsLogs={logsSupported}
+        />
       </SettingsSection>
       {client && logsPluginId ? (
         <PluginLogsSheet

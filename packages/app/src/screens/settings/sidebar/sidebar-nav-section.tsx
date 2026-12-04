@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   FolderPlus,
+  Puzzle,
   Server,
   CalendarClock,
   Gauge,
@@ -55,14 +56,15 @@ function NavIcon({ Icon, color = "" }: { Icon: LucideIcon; color?: string }) {
 const ThemedNavIcon = withUnistyles(NavIcon);
 
 function navItemLabel(t: TFunction, item: BottomMenuItem): string {
-  return t(bottomMenuLabelKey(item.key));
+  return "group" in item ? item.group.title : t(bottomMenuLabelKey(item.key));
 }
 
 /** Own component so the row can stay hook-free about which items have a shortcut. */
 function NavItemShortcut({ item }: { item: BottomMenuItem }): ReactElement | null {
   let action: string | null = null;
   if (item.key === "add-project") action = "new-agent";
-  else if (item.key !== "hosts") action = builtinSidebarNavShortcutAction(item.key);
+  else if (!("group" in item) && item.key !== "hosts")
+    action = builtinSidebarNavShortcutAction(item.key);
   const chord = useShortcutKeys(action);
   return chord ? <Shortcut chord={chord} /> : null;
 }
@@ -100,7 +102,10 @@ function SidebarNavRow({
   return (
     <View style={rowStyle} testID={`sidebar-nav-item-${item.key}`}>
       <View style={styles.rowMain}>
-        <ThemedNavIcon Icon={BUILTIN_ICONS[item.key]} uniProps={mutedColorMapping} />
+        <ThemedNavIcon
+          Icon={"group" in item ? Puzzle : BUILTIN_ICONS[item.key]}
+          uniProps={mutedColorMapping}
+        />
         <Text style={settingsStyles.rowTitle} numberOfLines={1}>
           {label}
         </Text>

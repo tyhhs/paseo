@@ -5400,6 +5400,19 @@ describe("Conversation-owned teams", () => {
     expect(Object.keys(store.getState().conversationsByWorkspace[key]!)).toHaveLength(3);
   });
 
+  it("opens the live conversation when a prior history contains the same agent tab", () => {
+    const store = createWorkspaceLayoutStore();
+    const key = "host:workspace";
+    const target = { kind: "agent" as const, agentId: "captain" };
+    store.getState().newConversation(key, target);
+    store.getState().endConversation(key);
+    store.getState().newConversation(key, target);
+    const liveId = store.getState().activeConversationByWorkspace[key];
+    store.getState().newConversation(key, { kind: "agent", agentId: "other" });
+    store.getState().openTab({ workspaceKey: key, target, intent: "reveal" });
+    expect(store.getState().activeConversationByWorkspace[key]).toBe(liveId);
+  });
+
   it("keeps the target host model template after repeated member retirement", () => {
     const old = {
       workspaceId: "guest",
@@ -5491,7 +5504,9 @@ describe("Conversation-owned teams", () => {
         },
       ],
     };
+    store.getState().endConversation(key, sessionId);
     store.getState().restoreConversations(key, [team, ...emptyTeams]);
+    expect(store.getState().conversationsByWorkspace[key]![sessionId]!.endedAt).toBeUndefined();
     const layout = store.getState().layoutByWorkspace[key]!;
     const agentTabs = collectAllTabs(layout.root).filter(
       (tab) => tab.target.kind === "agent" || tab.target.kind === "scoped",
@@ -5528,7 +5543,7 @@ describe("Conversation-owned teams", () => {
       const layout = () => store.getState().layoutByWorkspace[key]!;
       const targetPaneId = findPaneContainingTab(layout().root, root)!.id;
       await splitConversationMember(
-        store.getState,
+        store,
         key,
         id,
         { targetPaneId, position },
@@ -5547,6 +5562,48 @@ describe("Conversation-owned teams", () => {
     },
   );
 
+  it("recovers a stale local end marker only for the active team confirmed by the host", async () => {
+    const store = createWorkspaceLayoutStore();
+    const key = "host:workspace";
+    const root = store.getState().newConversation(key, { kind: "agent", agentId: "captain" });
+    const id = store.getState().activeConversationByWorkspace[key]!;
+    const layout = () => store.getState().layoutByWorkspace[key]!;
+    const placement = {
+      targetPaneId: findPaneContainingTab(layout().root, root)!.id,
+      position: "right" as const,
+    };
+    store.getState().endConversation(key, id);
+    await splitConversationMember(store, key, id, placement, async (sessionId) => ({
+      sessionId,
+      status: "active",
+    }));
+    expect(store.getState().conversationsByWorkspace[key]![id]!.endedAt).toBeUndefined();
+    expect(collectAllTabs(layout().root).filter((tab) => tab.target.kind === "draft")).toHaveLength(
+      1,
+    );
+  });
+
+  it("honors a conversation end that arrives during a split request", async () => {
+    const store = createWorkspaceLayoutStore();
+    const key = "host:workspace";
+    const root = store.getState().newConversation(key, { kind: "agent", agentId: "captain" });
+    const id = store.getState().activeConversationByWorkspace[key]!;
+    const layout = store.getState().layoutByWorkspace[key]!;
+    const targetPaneId = findPaneContainingTab(layout.root, root)!.id;
+    const result = await splitConversationMember(
+      store,
+      key,
+      id,
+      { targetPaneId, position: "bottom" },
+      async (sessionId) => {
+        store.getState().endConversation(key, id);
+        return { sessionId, status: "active" };
+      },
+    );
+    expect(result).toBe("read-only");
+    expect(store.getState().layoutByWorkspace[key]).toBe(layout);
+  });
+
   it.each(["ending", "ended"] as const)(
     "does not start a member if the host reports %s before local history updates",
     async (status) => {
@@ -5558,7 +5615,7 @@ describe("Conversation-owned teams", () => {
       const targetPaneId = findPaneContainingTab(layout.root, root)!.id;
       expect(
         await splitConversationMember(
-          store.getState,
+          store,
           key,
           id,
           { targetPaneId, position: "right" },
@@ -5577,7 +5634,7 @@ describe("Conversation-owned teams", () => {
     const layout = store.getState().layoutByWorkspace[key]!;
     const targetPaneId = findPaneContainingTab(layout.root, root)!.id;
     await splitConversationMember(
-      store.getState,
+      store,
       key,
       id,
       { targetPaneId, position: "right" },

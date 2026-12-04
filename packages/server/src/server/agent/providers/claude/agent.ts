@@ -3418,7 +3418,7 @@ class ClaudeAgentSession implements AgentSession {
   private async buildOptions(permissionMode: PermissionMode): Promise<ClaudeOptions> {
     const { thinking, effort, ultracode } = this.resolveThinkingConfig();
     const appendedSystemPrompt = this.buildAppendedSystemPrompt();
-    const providerOptions = applyClaudeToolPolicy(
+    const { textOnly, ...providerOptions } = applyClaudeToolPolicy(
       this.config.providerOptions,
       this.config.toolPolicy,
     );
@@ -3503,6 +3503,16 @@ class ClaudeAgentSession implements AgentSession {
         ...(base.disallowedTools ?? []),
         ...this.runtimeSettings.disallowedTools,
       ];
+    }
+    if (textOnly) {
+      base.tools = [];
+      base.mcpServers = {};
+      base.strictMcpConfig = true;
+      base.settingSources = [];
+      base.agents = {};
+      base.plugins = [];
+      base.settings = { disableAllHooks: true };
+      base.hooks = {};
     }
     return base;
   }
@@ -4341,10 +4351,15 @@ class ClaudeAgentSession implements AgentSession {
         this.appendSidechainResultEvents(message, events);
         break;
       case "assistant": {
-        const timelineItems = this.mapBlocksToTimeline(message.message.content, {
-          suppressAssistantText: options?.suppressAssistantText ?? false,
-          suppressReasoning: options?.suppressReasoning ?? false,
-        });
+        if (message.error) {
+          events.push({
+            type: "timeline",
+            provider: "claude",
+            item: { type: "error", message: message.error },
+          });
+          break;
+        }
+        const timelineItems = this.mapBlocksToTimeline(message.message.content, options);
         for (const item of timelineItems) {
           events.push({ type: "timeline", item, provider: "claude" });
         }
@@ -4697,7 +4712,7 @@ class ClaudeAgentSession implements AgentSession {
     events: AgentStreamEvent[],
   ): void {
     const usage = this.convertUsage(message, message.modelUsage);
-    if (message.subtype === "success") {
+    if (message.subtype === "success" && !message.is_error) {
       events.push(...this.sidechainTracker.finishAll("completed"));
       // Built-in slash commands (e.g. /voice, /usage, "Unknown command: …")
       // run client-side in the Claude CLI with no model turn — output_tokens
@@ -4720,10 +4735,12 @@ class ClaudeAgentSession implements AgentSession {
       events.push({ type: "turn_completed", provider: "claude", usage });
       return;
     }
-    const errorMessage =
-      "errors" in message && Array.isArray(message.errors) && message.errors.length > 0
-        ? message.errors.join("\n")
-        : "Claude run failed";
+    let errorMessage = "Claude run failed";
+    if (message.subtype === "success") {
+      errorMessage = message.result || errorMessage;
+    } else if (message.errors?.length) {
+      errorMessage = message.errors.join("\n");
+    }
     events.push(...this.sidechainTracker.finishAll("failed"));
     events.push(this.buildTurnFailedEvent(errorMessage));
   }

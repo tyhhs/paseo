@@ -63,6 +63,20 @@ export interface PluginScreenLocation {
 export interface PluginSurfaceProps extends PluginNavigableHostProps {}
 
 export interface PluginScreenProps extends PluginSurfaceProps {
+  /** Provider-qualified model IDs hidden in this client's model pickers. */
+  hiddenModels?: readonly string[];
+  /** Browse directories on this screen's host without leaving the screen. */
+  browseDirectory?: (options: {
+    initialDirectory?: string;
+    onSelect(directory: string): Promise<void>;
+  }) => void;
+  /** Available to screens with their own host selector. */
+  hostSelection?: {
+    hosts: readonly { serverId: string; label: string; available?: boolean }[];
+    /** Open the app-owned setup dialog for a paired host. */
+    prepare?(serverId: string, onReady: () => void): void;
+    select(serverId: string): void;
+  };
   /** The params the screen was opened with; `{}` when none. */
   params: PluginScreenParams;
 }
@@ -81,6 +95,8 @@ export interface PluginSidebarItemProps extends PluginHostProps {
 }
 
 export interface PluginSidebarItemContribution {
+  /** Footer items can opt into the horizontal action bar. */
+  placement?: "toolbar";
   id: string;
   /** Settings row label, accessibility label, and default label for SidebarRow. */
   title: string;
@@ -176,6 +192,7 @@ export interface PluginSettingsScreenContribution {
 export type PluginScreenTitle = string | ((params: PluginScreenParams) => string);
 
 export interface PluginScreenContribution {
+  handlesHostSelection?: boolean;
   id: string;
   title: PluginScreenTitle;
   Component: ComponentType<PluginScreenProps>;

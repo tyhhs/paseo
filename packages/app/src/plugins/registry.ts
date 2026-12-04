@@ -13,6 +13,7 @@ type CatalogPlugin = Awaited<ReturnType<DaemonClient["getPluginCatalog"]>>[numbe
 
 export class PluginRegistry {
   private readonly byHost = new Map<string, InstalledPlugin[]>();
+  private readonly failedCatalogs = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private snapshot: InstalledPlugin[] = [];
   private readonly disposed = new WeakSet<InstalledPlugin>();
@@ -31,6 +32,17 @@ export class PluginRegistry {
   };
 
   getSnapshot = (): InstalledPlugin[] => this.snapshot;
+
+  getCatalogStatus(serverId: string): "loading" | "ready" | "error" {
+    if (this.failedCatalogs.has(serverId)) return "error";
+    return this.byHost.has(serverId) ? "ready" : "loading";
+  }
+
+  markCatalogFailed(serverId: string): void {
+    if (this.failedCatalogs.has(serverId)) return;
+    this.failedCatalogs.add(serverId);
+    this.publish();
+  }
 
   getEvaluationError(serverId: string, pluginId: string): string | undefined {
     return this.evaluationErrors.get(`${serverId}/${pluginId}`);
@@ -134,6 +146,7 @@ export class PluginRegistry {
         this.evaluationErrors.delete(key);
       }
     }
+    this.failedCatalogs.delete(serverId);
     this.byHost.set(serverId, installed);
     this.publish();
     const installedTimelineBundles = installed
@@ -147,8 +160,9 @@ export class PluginRegistry {
 
   removeHost(serverId: string): void {
     const installed = this.byHost.get(serverId);
-    if (!installed) return;
-    for (const plugin of installed) this.dispose(plugin);
+    const hadError = this.failedCatalogs.delete(serverId);
+    if (!installed && !hadError) return;
+    for (const plugin of installed ?? []) this.dispose(plugin);
     for (const key of this.evaluationErrors.keys()) {
       if (key.startsWith(`${serverId}/`)) this.evaluationErrors.delete(key);
     }

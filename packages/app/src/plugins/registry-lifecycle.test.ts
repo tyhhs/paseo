@@ -145,3 +145,21 @@ test("an invalid async client entry is disposed and its rejected continuation is
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(h.plugins.getSnapshot()).toEqual([]);
 });
+
+test("tracks the initial catalog separately for each host, including empty results and failures", () => {
+  const h = registry();
+  const options = { client: h.client, audio };
+  expect(h.plugins.getCatalogStatus("14")).toBe("loading");
+  h.plugins.installCatalog("mac", [], options);
+  expect(h.plugins.getCatalogStatus("14")).toBe("loading");
+  h.plugins.markCatalogFailed("14");
+  expect(h.plugins.getCatalogStatus("14")).toBe("error");
+  h.plugins.removeHost("14");
+  expect(h.plugins.getCatalogStatus("14")).toBe("loading");
+  h.plugins.markCatalogFailed("14");
+  h.plugins.installCatalog("14", [], options);
+  expect(h.plugins.getCatalogStatus("14")).toBe("ready");
+  h.plugins.removeHost("14");
+  expect(h.plugins.getCatalogStatus("14")).toBe("loading");
+  expect(h.plugins.getCatalogStatus("mac")).toBe("ready");
+});

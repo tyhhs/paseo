@@ -1,3 +1,4 @@
+import { DraftModelPicker } from "@/composer/draft/model-picker";
 import { i18n } from "@/i18n/i18next";
 import { useModelHostContext } from "@/screens/workspace/model-host-context";
 import { useConversationHistory } from "@/screens/workspace/conversation-history-context";
@@ -448,6 +449,8 @@ function DraftPanel() {
     },
     [retargetCurrentTab, serverId, workspaceId, tabId, layoutOwner, toast, target.independent],
   );
+
+  if (target.chooseModel) return <DraftModelPicker target={target} />;
 
   return (
     <WorkspaceDraftAgentTab

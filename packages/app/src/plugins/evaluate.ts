@@ -188,7 +188,12 @@ export function runPluginClientBundle(
     ids.add(normalizedId);
     return register(
       collector.sidebarItems[section],
-      { id: normalizedId, title, Component: contribution.Component },
+      {
+        id: normalizedId,
+        title,
+        Component: contribution.Component,
+        placement: section === "footer" ? contribution.placement : undefined,
+      },
       () => ids.delete(normalizedId),
     );
   }
@@ -218,7 +223,12 @@ export function runPluginClientBundle(
       surfaceIds.add(normalizedId);
       return register(
         collector.surfaces,
-        { id: normalizedId, title, Component: contribution.Component },
+        {
+          id: normalizedId,
+          title,
+          Component: contribution.Component,
+          ...(contribution.handlesHostSelection === true && { handlesHostSelection: true }),
+        },
         () => surfaceIds.delete(normalizedId),
       );
     },

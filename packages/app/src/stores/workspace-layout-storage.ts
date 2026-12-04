@@ -14,6 +14,7 @@ const LocalWorkspaceTabTargetStorageSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("draft"),
     draftId: z.string(),
+    chooseModel: z.literal(true).optional(),
     independent: z.literal(true).optional(),
     setup: WorkspaceDraftTabSetupStorageSchema.optional(),
   }),

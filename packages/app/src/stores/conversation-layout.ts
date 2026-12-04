@@ -1,6 +1,7 @@
 import { useSessionStore } from "./session-store";
 import { memberExecutions, type WorkspaceTeam } from "@getpaseo/protocol/workspace-team";
 import { v4 as uuid } from "uuid";
+import type { StoreApi } from "zustand";
 import type { WorkspaceLayoutStore } from "./workspace-layout-store";
 import {
   collectAllTabs,
@@ -73,7 +74,7 @@ export function selectMemberDraftTemplate<
         b.updatedAt.getTime() - a.updatedAt.getTime(),
     )[0];
 }
-function memberDraft(key: string, scope?: WorkspaceScope): WorkspaceTabTarget {
+function memberDraft(key: string, scope?: WorkspaceScope, chooseModel?: true): WorkspaceTabTarget {
   const separator = key.indexOf(":");
   const serverId = scope?.serverId ?? key.slice(0, separator),
     workspaceId = scope?.workspaceId ?? key.slice(separator + 1);
@@ -85,6 +86,7 @@ function memberDraft(key: string, scope?: WorkspaceScope): WorkspaceTabTarget {
   const target = {
     kind: "draft" as const,
     draftId: generateDraftId(),
+    ...(chooseModel && { chooseModel }),
     ...(template
       ? {
           setup: {
@@ -223,18 +225,32 @@ export function activeConversation(
 }
 /** Confirm the owning conversation is writable before mounting a self-starting member draft. */
 export async function splitConversationMember(
-  get: () => WorkspaceLayoutStore,
+  store: Pick<StoreApi<WorkspaceLayoutStore>, "getState" | "setState">,
   key: string,
   conversationId: string,
   placement: NonNullable<Parameters<ConversationState["addConversationMember"]>[2]>,
   readTeam: (id: string) => Promise<Pick<WorkspaceTeam, "sessionId" | "status">>,
 ) {
-  if (activeConversation(get(), key)?.endedAt) return "read-only";
+  const initial = activeConversation(store.getState(), key);
+  if (initial?.id !== conversationId) return;
   const team = await readTeam(conversationId);
-  const state = get();
+  const state = store.getState();
   const current = activeConversation(state, key);
   if (current?.id !== conversationId || team.sessionId !== conversationId) return;
-  if (current.endedAt || team.status !== "active") return "read-only";
+  if (team.status !== "active") return "read-only";
+  if (current.endedAt) {
+    // An end event received during the request takes precedence over the earlier read.
+    if (current.endedAt !== initial.endedAt) return "read-only";
+    store.setState({
+      conversationsByWorkspace: {
+        ...state.conversationsByWorkspace,
+        [key]: {
+          ...state.conversationsByWorkspace[key],
+          [conversationId]: { ...current, endedAt: undefined },
+        },
+      },
+    });
+  }
   state.addConversationMember(key, undefined, placement);
 }
 function savedConversations(state: WorkspaceLayoutStore, key: string) {
@@ -306,7 +322,7 @@ export function conversationActions(
           ...(saved ?? record),
           id: team.sessionId,
           layout,
-          ...(team.endedAt ? { endedAt: team.endedAt } : {}),
+          endedAt: team.status === "active" ? undefined : (team.endedAt ?? saved?.endedAt),
         };
       }
       removeDuplicateMemberConversations(key, teams, entries);
@@ -352,7 +368,7 @@ export function conversationActions(
       });
       select(key, entries[0]!.id);
     },
-    newConversation(key, target = memberDraft(key)) {
+    newConversation(key, target = memberDraft(key, undefined, true)) {
       const state = get();
       const requested = conversationTarget(target);
       const host = target.kind === "scoped" ? target.serverId : key.slice(0, key.indexOf(":"));
@@ -464,7 +480,7 @@ export function conversationActions(
         position: placement?.position ?? "right",
       });
       if (!paneId) return null;
-      const target = memberDraft(key, scope);
+      const target = memberDraft(key, scope, true);
       get().openTab({
         workspaceKey: key,
         target,
@@ -490,7 +506,11 @@ export function routeConversationTab(
       ? value.target
       : value;
   const identity = buildDeterministicWorkspaceTabId(canonical(target));
-  for (const conversation of Object.values(state.conversationsByWorkspace[key] ?? {})) {
+  // A retained history can contain the same agent as its current conversation.
+  const conversations = Object.values(state.conversationsByWorkspace[key] ?? {}).sort(
+    (a, b) => Number(Boolean(a.endedAt)) - Number(Boolean(b.endedAt)),
+  );
+  for (const conversation of conversations) {
     const layout =
       conversation.id === current.id ? state.layoutByWorkspace[key] : conversation.layout;
     const tab =

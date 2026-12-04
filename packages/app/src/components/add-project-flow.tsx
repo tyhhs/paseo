@@ -105,7 +105,12 @@ import { shortenPath } from "@/utils/shorten-path";
 import { buildNewWorkspaceRoute, buildSettingsAddHostRoute } from "@/utils/host-routes";
 
 interface AddProjectFlowProps {
-  request: AddProjectFlowRequest;
+  request: Pick<AddProjectFlowRequest, "preferredHostId">;
+  directoryPicker?: {
+    hostId: string;
+    initialDirectory?: string;
+    onSelect(directory: string): Promise<void>;
+  };
   onClose: () => void;
 }
 
@@ -325,7 +330,7 @@ function setPageStatus(
 
 // The product flow is intentionally one cohesive page-stack state machine.
 // eslint-disable-next-line complexity
-export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
+export function AddProjectFlow({ request, directoryPicker, onClose }: AddProjectFlowProps) {
   const { t } = useTranslation();
   const hosts = useHosts();
   const hostIds = useMemo(() => hosts.map((host) => host.serverId), [hosts]);
@@ -371,12 +376,18 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
       stableProjectIdentityByHost,
     ],
   );
-  const [state, setState] = useState(() =>
-    openAddProjectFlow({
+  const [state, setState] = useState(() => {
+    const initial = openAddProjectFlow({
       hosts: availableHosts,
       ...(request.preferredHostId ? { preferredHostId: request.preferredHostId } : {}),
-    }),
-  );
+    });
+    if (!directoryPicker) return initial;
+    return openDirectoryBrowsePage(
+      { ...initial, pages: [] },
+      directoryPicker.hostId,
+      directoryPicker.initialDirectory,
+    );
+  });
   const page = currentAddProjectPage(state);
   const hostId = pageHostId(page);
   const host = hostId ? state.hosts.find((candidate) => candidate.serverId === hostId) : null;
@@ -482,13 +493,11 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
   }, [refetchBrowseDirectory]);
 
   const handleBack = useCallback(() => {
-    setState((current) => {
-      const previous = backAddProjectPage(current);
-      if (previous) return previous;
-      onClose();
-      return current;
-    });
-  }, [onClose]);
+    if (submissionInFlightRef.current) return;
+    const previous = backAddProjectPage(state);
+    if (previous) setState(previous);
+    else onClose();
+  }, [onClose, state]);
 
   const openNewWorkspaceForProject = useCallback(
     (serverId: string, project: WorkspaceProjectDescriptorPayload) => {
@@ -513,6 +522,11 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
         setPageStatus(current, sourceKind, { isSubmitting: true, error: null }),
       );
       try {
+        if (directoryPicker) {
+          await directoryPicker.onSelect(path);
+          onClose();
+          return;
+        }
         const result = await openProject(path);
         if (result.ok) {
           openNewWorkspaceForProject(hostId, result.project);
@@ -526,18 +540,18 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
         setState((current) =>
           setPageStatus(current, sourceKind, { isSubmitting: false, error: message }),
         );
-      } catch {
+      } catch (error) {
         setState((current) =>
           setPageStatus(current, sourceKind, {
             isSubmitting: false,
-            error: t("addProject.addFailed"),
+            error: error instanceof Error ? error.message : t("addProject.addFailed"),
           }),
         );
       } finally {
         submissionInFlightRef.current = false;
       }
     },
-    [t, hostId, openNewWorkspaceForProject, openProject],
+    [t, directoryPicker, hostId, onClose, openNewWorkspaceForProject, openProject],
   );
 
   const browse = useCallback(async () => {
@@ -809,7 +823,13 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
         upsertProject,
         setHasHydratedWorkspaces,
       });
-      openNewWorkspaceForProject(page.hostId, payload.project);
+      if (directoryPicker) {
+        const path = joinDirectoryPath(page.parentPath, name);
+        await directoryPicker.onSelect(path);
+        onClose();
+      } else {
+        openNewWorkspaceForProject(page.hostId, payload.project);
+      }
     } catch {
       setState((current) =>
         setPageStatus(current, "new-directory-name", {
@@ -820,7 +840,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
     } finally {
       submissionInFlightRef.current = false;
     }
-  }, [t, client, openNewWorkspaceForProject, page, setHasHydratedWorkspaces, upsertProject]);
+  }, [t, client, directoryPicker, onClose, openNewWorkspaceForProject, page, setHasHydratedWorkspaces, upsertProject]);
 
   const submitActive = useCallback(() => {
     if (submissionInFlightRef.current) return;
@@ -922,7 +942,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
   const modal = (
     <Modal visible transparent animationType="fade" onRequestClose={isWeb ? undefined : handleBack}>
       <View style={styles.overlay} testID="add-project-flow">
-        <Pressable style={styles.backdrop} onPress={onClose} testID="add-project-flow-backdrop" />
+        <Pressable style={styles.backdrop} disabled={isSubmitting} onPress={onClose} testID="add-project-flow-backdrop" />
         <View
           ref={setWebOverlayScope}
           style={styles.panel}
@@ -931,7 +951,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
         >
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              {state.pages.length > 1 ? <FlowBackButton onPress={handleBack} /> : null}
+              {state.pages.length > 1 || directoryPicker ? <FlowBackButton onPress={handleBack} /> : null}
               <View style={styles.titleGroup} testID="add-project-flow-title">
                 <Text style={styles.title} numberOfLines={1}>
                   {pageTitle(page)}

@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useAppSettings } from "@/hooks/use-settings";
 import type { AppSettings } from "@/hooks/use-settings/storage";
 import { useInstalledPlugins } from "@/plugins/registry";
-import { groupPluginSidebarItems } from "@/plugins/sidebar-groups";
+import { groupPluginSidebarItems, isToolbarGroup } from "@/plugins/sidebar-groups";
 import {
   moveSidebarNavItem,
   resolveSidebarNavItems,
@@ -30,7 +30,10 @@ export function useSidebarNavItems<Section extends SidebarSection>(
   const { settings, updateSettings } = useAppSettings();
   const field = PREFERENCE_FIELDS[section];
   const preferences = settings[field];
-  const pluginGroups = useMemo(() => groupPluginSidebarItems(plugins, section), [plugins, section]);
+  const pluginGroups = useMemo(
+    () => groupPluginSidebarItems(plugins, section).filter((group) => !isToolbarGroup(group)),
+    [plugins, section],
+  );
 
   const items = useMemo(
     () => resolveSidebarNavItems({ section, pluginGroups, preferences }),

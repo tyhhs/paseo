@@ -368,6 +368,8 @@ export interface PaseoAgentHandle {
   run(text: string, options?: PaseoAgentRunOptions): Promise<PaseoAgentRunResult>;
   /** Waits for the current turn, including one started with `prompt`. */
   waitForFinish(timeoutMs?: number): Promise<PaseoAgentRunResult>;
+  /** Merge these labels with the existing agent metadata. */
+  setLabels(labels: Record<string, string>): Promise<void>;
   /**
    * Asks the running session for the slash commands and skills it actually
    * loaded. Providers answer from the live session, so this sees built-in and
@@ -970,6 +972,7 @@ function createAgentHandleFactory(
         }
         return result;
       },
+      setLabels: (labels) => daemonClient.updateAgent(id, { labels }),
       commands: (options) => daemonClient.listCommands({ agentId: id, ...options }),
       archive: async () => {
         const result = await daemonClient.archiveAgent(id);

@@ -859,7 +859,7 @@ function ProjectHeaderRow({
       navigateToWorkspace({
         serverId: worktreeTarget.serverId,
         workspaceId: prepared.workspaceId,
-        target: { kind: "draft", draftId: generateDraftId() },
+        target: { kind: "draft", draftId: generateDraftId(), chooseModel: true },
       });
     } catch (error) {
       toast.error(String(error));

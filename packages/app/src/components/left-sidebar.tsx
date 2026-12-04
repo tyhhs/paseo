@@ -431,13 +431,14 @@ function SidebarFooter({
   const newAgentKeys = useShortcutKeys("new-agent");
   const settingsKeys = useShortcutKeys("toggle-settings");
   const { items } = useBottomMenu();
+  const toolbarRef = useRef<View | null>(null);
 
   // Navigation, project and host actions share the fixed footer icon line.
   return (
     <UsageSidebarRoot>
       <View style={styles.footerContainer} testID="sidebar-footer">
         <SidebarFooterRows onBeforeNavigate={onBeforeNavigate} />
-        <View style={styles.sidebarFooter} testID="sidebar-footer-bottom-line">
+        <View ref={toolbarRef} style={styles.sidebarFooter} testID="sidebar-footer-bottom-line">
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -448,6 +449,16 @@ function SidebarFooter({
             {items
               .filter((item) => item.visible)
               .map((item) => {
+                if ("group" in item)
+                  return (
+                    <PluginSidebarItem
+                      key={item.key}
+                      group={item.group}
+                      section="footer"
+                      fallbackAnchorRef={toolbarRef}
+                      onBeforeNavigate={onBeforeNavigate}
+                    />
+                  );
                 switch (item.key) {
                   case "add-project":
                     return (

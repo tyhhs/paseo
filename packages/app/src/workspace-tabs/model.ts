@@ -39,7 +39,13 @@ export interface WorkspaceScope {
 
 export type LocalWorkspaceTabTarget =
   | { kind: "new_tab" }
-  | { kind: "draft"; draftId: string; independent?: true; setup?: WorkspaceDraftTabSetup }
+  | {
+      kind: "draft";
+      draftId: string;
+      chooseModel?: true;
+      independent?: true;
+      setup?: WorkspaceDraftTabSetup;
+    }
   | { kind: "agent"; agentId: string; independent?: true }
   | { kind: "provider_subagent"; parentAgentId: string; subagentId: string }
   | { kind: "terminal"; terminalId: string }

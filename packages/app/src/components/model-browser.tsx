@@ -68,6 +68,7 @@ import {
   useModelFavorites,
   type ModelFavorite,
 } from "@/stores/model-favorites-store";
+import { useModelVisibility } from "@/stores/model-visibility-store";
 import { useProviderSettingsStore } from "@/stores/provider-settings-store";
 import { useCurrentOverlayLayer } from "@/lib/overlay-root";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
@@ -190,6 +191,7 @@ export interface ModelBrowserState {
   selectedModelLabel: string;
   triggerLabel: string;
   desktopFixedHeight: number | undefined;
+  visibleFavorites: ModelFavorite[];
   prepareToOpen: () => void;
   showAll: () => void;
   reset: () => void;
@@ -315,12 +317,46 @@ export function useModelBrowser({
   selectedModel,
   isLoading,
   autoFocusSearch = isWeb,
-  profiles = null,
+  profiles: allProfiles = null,
   serverId = null,
 }: ModelBrowserInput): ModelBrowserState {
+  const hidden = useModelVisibility((state) => state.hiddenModels);
+  const hiddenKeys = useMemo(() => {
+    const keys = new Set(hidden);
+    if (!keys.size) return keys;
+    for (const row of getAllProviderModelRows(executionProviders)) {
+      if (hidden.includes(`${row.provider}/${row.modelId}`)) {
+        for (const alias of row.aliases ?? []) keys.add(`${row.provider}/${alias}`);
+      }
+    }
+    return keys;
+  }, [hidden, executionProviders]);
   const providers = useMemo(
-    () => groupModelBrowserProviders(executionProviders),
-    [executionProviders],
+    () =>
+      groupModelBrowserProviders(
+        executionProviders.map((provider) => {
+          const selection = provider.modelSelection;
+          if (!hidden.length || selection.kind !== "models") return provider;
+          return {
+            ...provider,
+            modelSelection: {
+              ...selection,
+              rows: selection.rows.filter(
+                (row) => !hidden.includes(`${row.provider}/${row.modelId}`),
+              ),
+            },
+          };
+        }),
+      ),
+    [executionProviders, hidden],
+  );
+  const profiles = useMemo(
+    () =>
+      allProfiles && {
+        ...allProfiles,
+        rows: allProfiles.rows.filter((row) => !hiddenKeys.has(`${row.provider}/${row.modelId}`)),
+      },
+    [allProfiles, hiddenKeys],
   );
   const { t } = useTranslation();
   const [view, setView] = useState<ModelBrowserView>({ kind: "all" });
@@ -481,7 +517,13 @@ export function useModelBrowser({
     return isPlaceholder ? selectedModelLabel : buildSelectedTriggerLabel(selectedModelLabel);
   }, [selectedModelLabel, t]);
 
-  const favoriteCount = useModelFavorites((state) => state.favorites.length);
+  const favorites = useModelFavorites((state) => state.favorites);
+  const visibleFavorites = useMemo(
+    () =>
+      favorites.filter((favorite) => !hiddenKeys.has(`${favorite.provider}/${favorite.modelId}`)),
+    [favorites, hiddenKeys],
+  );
+  const favoriteCount = visibleFavorites.length;
   const desktopFixedHeight = useMemo(
     () =>
       resolveDesktopFixedHeight(view, providers) +
@@ -502,6 +544,7 @@ export function useModelBrowser({
     selectedModelLabel,
     triggerLabel,
     desktopFixedHeight,
+    visibleFavorites,
     prepareToOpen,
     showAll,
     reset,
@@ -860,7 +903,8 @@ function FavoriteModelRow({
 
 function FavoriteModels({ state, onSelect }: Pick<ModelBrowserProps, "state" | "onSelect">) {
   const { t } = useTranslation();
-  const favorites = useModelFavorites((store) => store.favorites);
+  const favorites = state.visibleFavorites;
+  const total = useModelFavorites((store) => store.favorites.length);
   const catalog = useMemo(
     () => new Map(getAllProviderModelRows(state.providers).map((row) => [row.favoriteKey, row])),
     [state.providers],
@@ -869,8 +913,8 @@ function FavoriteModels({ state, onSelect }: Pick<ModelBrowserProps, "state" | "
   return (
     <View style={styles.favorites} testID="model-favorites">
       <Text style={styles.favoriteHeading} numberOfLines={1}>
-        {t("modelSelector.favorites")} {favorites.length}/{MAX_MODEL_FAVORITES}
-        {favorites.length === MAX_MODEL_FAVORITES && ` · ${t("modelSelector.favoritesFull")}`}
+        {t("modelSelector.favorites")} {total}/{MAX_MODEL_FAVORITES}
+        {total === MAX_MODEL_FAVORITES && ` · ${t("modelSelector.favoritesFull")}`}
       </Text>
       {favorites.map((favorite) => {
         const key = `${favorite.provider}:${favorite.modelId}`;

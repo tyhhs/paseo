@@ -145,13 +145,18 @@ export async function waitForWorkspaceTabsVisible(page: Page): Promise<void> {
 }
 
 /** Open the pane-local `+` menu and pick Agent. */
-export async function createAgentTabFromMenu(page: Page): Promise<void> {
+export async function createAgentTabFromMenu(page: Page, selectDefaultModel = true): Promise<void> {
   const trigger = visibleTestId(page, "workspace-new-tab-button").first();
   await expect(trigger).toBeVisible({ timeout: 10_000 });
   await trigger.click();
   const item = visibleTestId(page, "workspace-new-tab-menu-agent").first();
   await expect(item).toBeVisible({ timeout: 10_000 });
   await item.click();
+  if (selectDefaultModel) {
+    const picker = visibleTestId(page, "workspace-draft-model-picker");
+    await picker.getByTestId("model-provider-mock").click();
+    await picker.getByTestId("model-row-mock-ten-second-stream").click();
+  }
 }
 
 export async function getVisibleWorkspaceAgentTabIds(page: Page): Promise<string[]> {

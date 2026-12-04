@@ -28,6 +28,11 @@ export function PluginCatalogSync({
       pluginRegistry.removeHost(serverId);
       return;
     }
+    const failed = (error: unknown) => {
+      if (cancelled) return;
+      pluginRegistry.markCatalogFailed(serverId);
+      console.warn(`[Plugins] Failed to load catalog for ${serverId}`, error);
+    };
     const refresh = (replacePluginId?: string) => {
       refreshQueue = refreshQueue.then(() =>
         client
@@ -42,12 +47,7 @@ export function PluginCatalogSync({
             }
             return undefined;
           })
-          .catch((error) => {
-            if (!cancelled) {
-              console.warn(`[Plugins] Failed to load catalog for ${serverId}`, error);
-            }
-            return undefined;
-          }),
+          .catch(failed),
       );
       return refreshQueue;
     };
@@ -56,6 +56,7 @@ export function PluginCatalogSync({
       "status.plugin_settings_changed",
     ]);
     observation.subscribe({
+      error: failed,
       snapshot: () => {
         void refresh();
       },

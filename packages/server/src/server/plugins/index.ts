@@ -24,7 +24,11 @@ import { readPluginManifest } from "./manifest.js";
 import { expandTilde } from "../../utils/path.js";
 import { runPluginBuild } from "./preparation.js";
 import { PluginRuntime } from "./runtime.js";
-import { BuiltinPluginLoader, type BuiltinPlugin } from "./builtin/index.js";
+import {
+  BuiltinPluginLoader,
+  resolveBuiltinPluginsRoot,
+  type BuiltinPlugin,
+} from "./builtin/index.js";
 import type { PluginProviderMetadata } from "./plugin-process-protocol.js";
 import { readPluginProviderIcon } from "./provider-icon.js";
 import {
@@ -291,6 +295,13 @@ export class PluginService {
   }): Promise<PluginListItem> {
     if (input.id && this.builtinPluginIds.has(input.id)) {
       throw new Error(`Plugin ID "${input.id}" is reserved for a built-in plugin`);
+    }
+    if (input.source === "bundled:feishu-assistant") {
+      if (input.ref || (input.id && input.id !== "feishu-assistant"))
+        throw new Error("Bundled plugin identity cannot be overridden");
+      return this.installDirectory({
+        path: path.join(resolveBuiltinPluginsRoot(), "feishu-assistant"),
+      });
     }
     const reference = parsePluginSourceReference(input.source);
     if (reference.kind === "directory") {

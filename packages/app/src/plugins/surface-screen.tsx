@@ -3,30 +3,39 @@ import { router, useLocalSearchParams } from "expo-router";
 import type { PluginScreenParams, PluginScreenProps } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { X } from "lucide-react-native";
-import { useCallback, useMemo, type ComponentType } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
+import { AddProjectFlow } from "@/components/add-project-flow";
 import { HeaderIconBadge } from "@/components/headers/header-icon-badge";
 import { HeaderToggleButton } from "@/components/headers/header-toggle-button";
 import { CompactHeader } from "@/components/headers/compact-header";
 import { ScreenHeader } from "@/components/headers/screen-header";
 import { ScreenTitle } from "@/components/headers/screen-title";
 import { HostFilter } from "@/components/hosts/host-filter";
-import type { HostPickerHost } from "@/components/hosts/host-picker";
+
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { useHostRuntimeClient, useHosts } from "@/runtime/host-runtime";
+import {
+  useHostRuntimeClient,
+  useHostRuntimeConnectionStatus,
+  useHostRegistryLoaded,
+  useHosts,
+} from "@/runtime/host-runtime";
 import type { Theme } from "@/styles/theme";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { usePluginHostNavigation } from "./host-navigation";
 import { resolvePluginIcon } from "./icons";
 import { toPluginTheme } from "./theme";
-import { useInstalledPlugin, usePluginInstallations } from "./registry";
+import { useModelVisibility } from "@/stores/model-visibility-store";
+import { useSessionStore } from "@/stores/session-store";
+import { pluginRegistry, useInstalledPlugin, usePluginInstallations } from "./registry";
 import { buildPluginSurfaceRoute, pluginScreenParamsFromRoute } from "./routes";
 import {
   legacySidebarItemHostKey,
   pluginScreensHostKey,
   rememberPluginContributionHost,
 } from "./contribution-host";
+import { FeishuHostSetup } from "./feishu-host-setup";
 import { SurfaceErrorBoundary } from "./surface-error-boundary";
 import { PluginInstallationProvider } from "./installation-provider";
 import {
@@ -66,6 +75,7 @@ function SurfaceRenderer({
   layout,
   host,
   params,
+  hostSelection,
   theme,
 }: {
   Surface: ComponentType<PluginScreenProps>;
@@ -73,53 +83,75 @@ function SurfaceRenderer({
   layout: PluginScreenProps["layout"];
   host: PluginScreenProps["host"];
   params: PluginScreenParams;
+  hostSelection?: PluginScreenProps["hostSelection"];
   theme: PluginTheme;
 }) {
   const navigation = usePluginHostNavigation(host.id);
+  const hiddenModels = useModelVisibility(state => state.hiddenModels);
+  const [picker, browseDirectory] = useState<Parameters<NonNullable<PluginScreenProps["browseDirectory"]>>[0] | null>(null);
+  const pickerRequest = useMemo(() => ({ preferredHostId: host.id }), [host.id]);
+  const directoryPicker = useMemo(
+    () => (picker ? { ...picker, hostId: host.id } : undefined),
+    [host.id, picker],
+  );
+  const closePicker = useCallback(() => browseDirectory(null), []);
   return (
     <PluginInstallationProvider plugin={plugin}>
-      <Surface theme={theme} host={host} layout={layout} navigation={navigation} params={params} />
+      <Surface
+        theme={theme}
+        host={host}
+        layout={layout}
+        hostSelection={hostSelection}
+        navigation={navigation}
+        browseDirectory={browseDirectory}
+        hiddenModels={hiddenModels}
+        params={params}
+      />
+      {directoryPicker && (
+        <AddProjectFlow
+          request={pickerRequest}
+          directoryPicker={directoryPicker}
+          onClose={closePicker}
+        />
+      )}
     </PluginInstallationProvider>
   );
 }
 
 const ThemedSurfaceRenderer = withUnistyles(SurfaceRenderer);
 
-function PluginHostFilter({
+function SurfaceFallback({
   serverId,
-  pluginId,
-  identity,
-  params,
-  hosts,
+  knownHost,
+  validRoute,
 }: {
   serverId: string;
-  pluginId: string;
-  identity: PluginSurfaceContributionIdentity;
-  params: PluginScreenParams;
-  hosts: HostPickerHost[];
+  knownHost: boolean;
+  validRoute: boolean;
 }) {
-  const selectHost = useCallback(
-    (nextServerId: string) => {
-      // A legacy row remembers its own host; a screen's host carries to all the plugin's items.
-      rememberPluginContributionHost(
-        identity.kind === "sidebar"
-          ? legacySidebarItemHostKey(pluginId, identity.id)
-          : pluginScreensHostKey(pluginId),
-        nextServerId,
-      );
-      router.replace(buildPluginSurfaceRoute(nextServerId, pluginId, identity, params));
-    },
-    [identity, params, pluginId],
+  const { t } = useTranslation();
+  const hostsLoaded = useHostRegistryLoaded();
+  const connection = useHostRuntimeConnectionStatus(serverId);
+  const unsupported = useSessionStore((state) => {
+    const info = state.sessions[serverId]?.serverInfo;
+    return !!info && info.features?.plugins !== true;
+  });
+  const status = useSyncExternalStore(
+    pluginRegistry.subscribe,
+    () => pluginRegistry.getCatalogStatus(serverId),
+    () => "loading" as const,
   );
-  return (
-    <HostFilter
-      hosts={hosts}
-      selectedHost={serverId}
-      onSelectHost={selectHost}
-      includeAllHost={false}
-      triggerTestID="plugin-host-filter-trigger"
-    />
-  );
+  if (!validRoute || (hostsLoaded && !knownHost))
+    return <Text style={styles.errorText}>{t("pluginCopy.surfaceUnavailable")}</Text>;
+  if (connection === "offline" || connection === "error")
+    return <Text style={styles.errorText}>{t("pluginCopy.offline")}</Text>;
+  if (connection === "online") {
+    if (status === "error")
+      return <Text style={styles.errorText}>{t("settings.plugins.states.errorTitle")}</Text>;
+    if (unsupported || status === "ready")
+      return <Text style={styles.errorText}>{t("pluginCopy.surfaceUnavailable")}</Text>;
+  }
+  return <Text style={styles.loadingText}>{t("settings.plugins.states.loading")}</Text>;
 }
 
 export function PluginSurfaceScreen() {
@@ -150,7 +182,8 @@ export function PluginSurfaceScreen() {
     () => resolvePluginSurfaceContribution(plugin, identity),
     [identity, plugin],
   );
-  const hostLabel = hosts.find((host) => host.serverId === serverId)?.label ?? serverId;
+  const selectedHost = hosts.find((host) => host.serverId === serverId);
+  const hostLabel = selectedHost?.label ?? serverId;
   // The hosts this contribution is installed on; the filter shows when there is a choice.
   const filterHosts = useMemo(() => {
     if (!identity) return [];
@@ -161,8 +194,8 @@ export function PluginSurfaceScreen() {
     () =>
       surface
         ? resolvePluginScreenTitle(surface, sidebarItem, params)
-        : (sidebarItem?.title ?? (pluginId || "Plugin")),
-    [params, pluginId, sidebarItem, surface],
+        : (sidebarItem?.title ?? t("settings.plugins.title")),
+    [params, sidebarItem, surface, t],
   );
   const Icon = sidebarItem ? resolvePluginIcon(sidebarItem.icon) : null;
   const close = useCallback(() => {
@@ -184,18 +217,69 @@ export function PluginSurfaceScreen() {
     ),
     [Icon, title],
   );
+  const selectHost = useCallback(
+    (nextServerId: string) => {
+      if (
+        !identity ||
+        nextServerId === serverId ||
+        !filterHosts.some((h) => h.serverId === nextServerId)
+      )
+        return;
+      rememberPluginContributionHost(
+        identity.kind === "sidebar"
+          ? legacySidebarItemHostKey(pluginId, identity.id)
+          : pluginScreensHostKey(pluginId),
+        nextServerId,
+      );
+      router.replace(buildPluginSurfaceRoute(nextServerId, pluginId, identity, params));
+    },
+    [identity, serverId, filterHosts, pluginId, params],
+  );
+  const [setup, setSetup] = useState<{ id: string; from: string; ready: () => void } | null>(null);
+  const closeSetup = useCallback(() => setSetup(null), []);
+  const readySetup = useCallback(() => {
+    if (!setup) return;
+    setSetup(null);
+    setup.ready();
+  }, [setup]);
+  const prepare = useCallback(
+    (id: string, ready: () => void) => {
+      if (
+        pluginId === "feishu-assistant" &&
+        id !== serverId &&
+        hosts.some((h) => h.serverId === id)
+      )
+        setSetup({ id, from: serverId, ready });
+    },
+    [hosts, pluginId, serverId],
+  );
+  const hostSelection = useMemo(
+    () =>
+      surface?.handlesHostSelection
+        ? {
+            hosts: hosts.map(({ serverId: id, label }) => ({
+              serverId: id,
+              label,
+              available: filterHosts.some((h) => h.serverId === id),
+            })),
+            select: selectHost,
+            ...(pluginId === "feishu-assistant" && { prepare }),
+          }
+        : undefined,
+    [surface, hosts, filterHosts, selectHost, pluginId, prepare],
+  );
   const hostFilter = useMemo(
     () =>
-      identity && filterHosts.length > 1 ? (
-        <PluginHostFilter
-          serverId={serverId}
-          pluginId={pluginId}
-          identity={identity}
-          params={params}
+      !hostSelection && filterHosts.length > 1 ? (
+        <HostFilter
           hosts={filterHosts}
+          selectedHost={serverId}
+          onSelectHost={selectHost}
+          includeAllHost={false}
+          triggerTestID="plugin-host-filter-trigger"
         />
       ) : null,
-    [filterHosts, identity, params, pluginId, serverId],
+    [hostSelection, filterHosts, serverId, selectHost],
   );
   const headerRight = useMemo(
     () => (
@@ -241,14 +325,27 @@ export function PluginSurfaceScreen() {
               plugin={plugin}
               host={host}
               layout={layout}
+              hostSelection={hostSelection}
               params={params}
               uniProps={pluginThemeMapping}
             />
           </SurfaceErrorBoundary>
         ) : (
-          <Text style={styles.errorText}>
-            {plugin && surface ? t("pluginCopy.offline") : t("pluginCopy.surfaceUnavailable")}
-          </Text>
+          <SurfaceFallback
+            serverId={serverId}
+            knownHost={!!selectedHost}
+            validRoute={!!identity && !!contributionId && !!serverId && !!pluginId}
+          />
+        )}
+        {setup && setup.from === serverId && pluginId === "feishu-assistant" && (
+          <FeishuHostSetup
+            key={setup.id}
+            id={setup.id}
+            label={hosts.find((h) => h.serverId === setup.id)?.label ?? setup.id}
+            canOpen={filterHosts.some((h) => h.serverId === setup.id)}
+            onClose={closeSetup}
+            onReady={readySetup}
+          />
         )}
       </View>
     </View>
@@ -263,6 +360,7 @@ const styles = StyleSheet.create((theme) => ({
   body: {
     flex: 1,
   },
+  loadingText: { color: theme.colors.foregroundMuted, padding: theme.spacing[4] },
   errorText: {
     color: theme.colors.statusDanger,
     padding: theme.spacing[4],

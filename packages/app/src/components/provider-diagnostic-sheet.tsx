@@ -1,5 +1,14 @@
 import * as Clipboard from "expo-clipboard";
-import { AlertTriangle, Copy, FileText, Plus, RotateCw, Trash2 } from "lucide-react-native";
+import {
+  AlertTriangle,
+  Copy,
+  Eye,
+  EyeOff,
+  FileText,
+  Plus,
+  RotateCw,
+  Trash2,
+} from "lucide-react-native";
 import type { TFunction } from "i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +26,8 @@ import { useIsCompactFormFactor } from "@/constants/layout";
 import { isWeb } from "@/constants/platform";
 import { useToast } from "@/contexts/toast-context";
 import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
+import { useModelFavorites } from "@/stores/model-favorites-store";
+import { useModelVisibility } from "@/stores/model-visibility-store";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { useTimeAgo } from "@/hooks/use-time-ago";
@@ -49,7 +60,48 @@ function rankModels<T>(items: T[], query: string, fields: (item: T) => string[])
   return scored.map((entry) => entry.item);
 }
 
-function DiscoveredModelRow({ model }: { model: AgentModelDefinition }) {
+function ModelVisibilityButton({
+  provider,
+  id,
+  aliases,
+}: {
+  provider: string;
+  id: string;
+  aliases?: readonly string[];
+}) {
+  const { t } = useTranslation();
+  const key = `${provider}/${id}`;
+  const hidden = useModelVisibility((state) => state.hiddenModels.includes(key));
+  const toggle = useModelVisibility((state) => state.toggle);
+  const removeFavorite = useModelFavorites((state) => state.remove);
+  const onPress = useCallback(() => {
+    if (!hidden) {
+      removeFavorite(provider, aliases?.length ? [id, ...aliases] : [id]);
+    }
+    toggle(key);
+  }, [aliases, hidden, id, key, provider, removeFavorite, toggle]);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      style={sheetStyles.iconButton}
+      leftIcon={hidden ? EyeOff : Eye}
+      accessibilityLabel={t(
+        hidden ? "settings.providers.models.showModel" : "settings.providers.models.hideModel",
+        { id },
+      )}
+      onPress={onPress}
+    />
+  );
+}
+
+function DiscoveredModelRow({
+  model,
+  provider,
+}: {
+  model: AgentModelDefinition;
+  provider: string;
+}) {
   return (
     <View style={sheetStyles.modelRow}>
       <Text style={sheetStyles.modelTitle} numberOfLines={1}>
@@ -67,16 +119,21 @@ function DiscoveredModelRow({ model }: { model: AgentModelDefinition }) {
         <Text style={sheetStyles.descriptionInline} numberOfLines={1}>
           {model.description}
         </Text>
-      ) : null}
+      ) : (
+        <View style={sheetStyles.modelRowFiller} />
+      )}
+      <ModelVisibilityButton provider={provider} id={model.id} aliases={model.aliases} />
     </View>
   );
 }
 
 function CustomModelRow({
+  provider,
   model,
   deleting,
   onDelete,
 }: {
+  provider: string;
   model: ProviderProfileModel;
   deleting: boolean;
   onDelete: (modelId: string) => void;
@@ -107,6 +164,7 @@ function CustomModelRow({
         {model.id}
       </Text>
       <View style={sheetStyles.modelRowFiller} />
+      <ModelVisibilityButton provider={provider} id={model.id} />
       <Pressable
         onPress={handleDelete}
         disabled={deleting}
@@ -394,6 +452,7 @@ function DiagnosticSubSheet({
 }
 
 interface ProviderModalBodyProps {
+  provider: string;
   discoveredCount: number;
   additionalCount: number;
   providerSnapshotRefreshing: boolean;
@@ -552,7 +611,7 @@ function ProviderModalBody(props: ProviderModalBodyProps) {
           />
           <View style={settingsStyles.card}>
             {filteredDiscovered.map((model) => (
-              <DiscoveredModelRow key={model.id} model={model} />
+              <DiscoveredModelRow key={model.id} provider={props.provider} model={model} />
             ))}
           </View>
         </View>
@@ -566,6 +625,7 @@ function ProviderModalBody(props: ProviderModalBodyProps) {
           <View style={settingsStyles.card}>
             {filteredCustom.map((model) => (
               <CustomModelRow
+                provider={props.provider}
                 key={model.id}
                 model={model}
                 deleting={deletingModelId === model.id}
@@ -591,6 +651,9 @@ export function ProviderDiagnosticSheet({
   const { entries: snapshotEntries, refresh, isRefreshing } = useProvidersSnapshot(serverId);
   const { config, patchConfig } = useDaemonConfig(serverId);
   const [query, setQuery] = useState("");
+  const [showHidden, setShowHidden] = useState(false);
+  const toggleShowHidden = useCallback(() => setShowHidden((value) => !value), []);
+  const hidden = useModelVisibility((state) => state.hiddenModels);
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [diagSheetOpen, setDiagSheetOpen] = useState(false);
   const [deletingModelId, setDeletingModelId] = useState<string | null>(null);
@@ -625,19 +688,46 @@ export function ProviderDiagnosticSheet({
   useEffect(() => {
     if (!visible) {
       setQuery("");
+      setShowHidden(false);
       setAddSheetOpen(false);
       setDiagSheetOpen(false);
     }
   }, [visible]);
 
+  const hiddenIds = useMemo(
+    () =>
+      new Set(
+        [...discoveredModels, ...additionalModels]
+          .filter((model) => hidden.includes(`${provider}/${model.id}`))
+          .map((model) => model.id),
+      ),
+    [provider, hidden, discoveredModels, additionalModels],
+  );
+  useEffect(() => {
+    if (hiddenIds.size === 0) setShowHidden(false);
+  }, [hiddenIds.size]);
   const q = query.trim();
   const filteredDiscovered = useMemo(
-    () => rankModels(discoveredModels, q, (m) => [m.label, m.id, m.description ?? ""]),
-    [discoveredModels, q],
+    () =>
+      rankModels(
+        showHidden
+          ? discoveredModels
+          : discoveredModels.filter((model) => !hiddenIds.has(model.id)),
+        q,
+        (m) => [m.label, m.id, m.description ?? ""],
+      ),
+    [discoveredModels, q, showHidden, hiddenIds],
   );
   const filteredCustom = useMemo(
-    () => rankModels(additionalModels, q, (m) => [m.label, m.id]),
-    [additionalModels, q],
+    () =>
+      rankModels(
+        showHidden
+          ? additionalModels
+          : additionalModels.filter((model) => !hiddenIds.has(model.id)),
+        q,
+        (m) => [m.label, m.id],
+      ),
+    [additionalModels, q, showHidden, hiddenIds],
   );
 
   const handleRefreshModels = useCallback(() => {
@@ -697,7 +787,23 @@ export function ProviderDiagnosticSheet({
         })}
         snapPoints={MAIN_SNAP_POINTS}
       >
+        {hiddenIds.size > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            leftIcon={showHidden ? EyeOff : Eye}
+            onPress={toggleShowHidden}
+          >
+            {t(
+              showHidden
+                ? "settings.providers.models.onlyVisible"
+                : "settings.providers.models.showHidden",
+              { count: hiddenIds.size },
+            )}
+          </Button>
+        )}
         <ProviderModalBody
+          provider={provider}
           discoveredCount={discoveredModels.length}
           additionalCount={additionalModels.length}
           providerSnapshotRefreshing={providerSnapshotRefreshing}
@@ -738,7 +844,8 @@ const sheetStyles = StyleSheet.create((theme) => ({
     fontFamily: theme.fontFamily.mono,
     fontSize: theme.fontSize.code,
     color: theme.colors.foregroundMuted,
-    flexShrink: 0,
+    flexShrink: 1,
+    minWidth: 0,
   },
   descriptionInline: {
     flex: 1,
@@ -806,7 +913,8 @@ const sheetStyles = StyleSheet.create((theme) => ({
   modelTitle: {
     color: theme.colors.foreground,
     fontSize: theme.fontSize.base,
-    flexShrink: 0,
+    flexShrink: 1,
+    minWidth: 0,
   },
   customModelText: {
     flexShrink: 1,

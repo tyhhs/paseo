@@ -40,6 +40,10 @@ export type PluginSidebarGroup =
       targets: PluginLegacySidebarTarget[];
     });
 
+export function isToolbarGroup(group: PluginSidebarGroup): boolean {
+  return group.kind === "item" && group.targets.every(({ item }) => item.placement === "toolbar");
+}
+
 function groupKey(pluginId: string, section: PluginSidebarSection, itemId: string) {
   return section === "header"
     ? legacySidebarItemHostKey(pluginId, itemId)
