@@ -270,6 +270,51 @@ describe("assistant selection copy ranges", () => {
     },
   );
 
+  it("copies a table value without Markdown formatting or escapes", () => {
+    const message = mountFixture();
+    message.innerHTML = `
+      <div data-paseo-markdown-tag="table">
+        <div data-paseo-markdown-tag="tbody">
+          <div data-paseo-markdown-tag="tr">
+            <div data-paseo-markdown-tag="td"><span data-paseo-markdown-tag="strong">sample.ip_admin.platform</span></div>
+          </div>
+        </div>
+      </div>`;
+    const cell = fixtureElement(message, '[data-paseo-markdown-tag="td"]');
+    const content = createAssistantSelectionClipboardContent(selectNodeContents(cell));
+    expect(content?.plainText).toBe("sample.ip_admin.platform");
+    expect(content?.html).not.toContain("<strong>");
+    expect(copiedMarkdown(selectText(fixtureElement(cell, "span"), 7, 15))).toBe("ip_admin");
+    cell.textContent = String.raw`**literal** C:\path\file_name <b>&`;
+    const literal = createAssistantSelectionClipboardContent(selectNodeContents(cell));
+    expect(literal?.plainText).toBe(cell.textContent);
+    expect(literal?.html).toContain("&lt;b&gt;&amp;");
+  });
+
+  it("copies only the selected table rows and columns as tab-separated values", () => {
+    const message = mountFixture();
+    message.innerHTML = `
+      <div data-paseo-markdown-tag="table">
+        <div data-paseo-markdown-tag="thead">
+          <div data-paseo-markdown-tag="tr">
+            <div data-paseo-markdown-tag="th">Key</div>
+            <div data-paseo-markdown-tag="th">Value</div>
+          </div>
+        </div>
+        <div data-paseo-markdown-tag="tbody">
+          <div data-paseo-markdown-tag="tr">
+            <div data-paseo-markdown-tag="td">asset_check_config</div>
+            <div data-paseo-markdown-tag="td"><span data-paseo-markdown-tag="strong">A | B</span></div>
+          </div>
+        </div>
+      </div>`;
+    const table = fixtureElement(message, '[data-paseo-markdown-tag="table"]');
+    const key = fixtureElement(table, '[data-paseo-markdown-tag="td"]');
+    const value = fixtureElement(table, "span");
+    expect(copiedMarkdown(selectRange(key, 6, value, 1))).toBe("check_config\tA");
+    expect(copiedMarkdown(selectNodeContents(table))).toBe("Key\tValue\nasset_check_config\tA | B");
+  });
+
   it("copies complete inline code without delimiters when the selection stays inside", () => {
     const message = mountFixture();
     const element = fixtureElement(message, '[data-paseo-markdown-tag="code"]');
@@ -285,6 +330,25 @@ describe("assistant selection copy ranges", () => {
     const strong = fixtureElement(message, '[data-paseo-markdown-tag="strong"]');
     const code = fixtureElement(message, '[data-paseo-markdown-tag="code"]');
     expect(copiedMarkdown(selectRange(strong, 0, code, 6))).toBe("**bold text** and inline");
+  });
+
+  it("copies a field name in list prose without Markdown escapes", () => {
+    const message = mountFixture();
+    const item = fixtureElement(message, '[data-paseo-markdown-tag="li"] div span');
+    item.textContent = "built_doc_version_id 可以放进 Final JSON";
+    expect(copiedMarkdown(selectText(item, 0, "built_doc_version_id".length))).toBe(
+      "built_doc_version_id",
+    );
+  });
+
+  it("keeps literal backslashes and safely encodes selected prose in HTML", () => {
+    const message = mountFixture();
+    const paragraph = fixtureElement(message, '[data-paseo-markdown-tag="p"]');
+    const value = String.raw`C:\folder\file_name  a\_b <b>&`;
+    paragraph.textContent = value;
+    const content = createAssistantSelectionClipboardContent(selectNodeContents(paragraph));
+    expect(content?.plainText).toBe(value);
+    expect(content?.html).toContain("&lt;b&gt;&amp;");
   });
 
   it("copies list-item text without inventing a bullet", () => {

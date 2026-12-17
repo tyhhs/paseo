@@ -618,7 +618,7 @@ test("copying an assistant selection preserves Markdown structure and links", as
     await copySelection(page);
 
     const columnSliceClipboard = await readRichClipboard(page);
-    expect(columnSliceClipboard.plainText).toContain("ready");
+    expect(columnSliceClipboard.plainText).toBe("Right\tCenter\nCurrent | active\tobsolete\tready");
     expect(columnSliceClipboard.html).not.toContain("<table>");
     expect(columnSliceClipboard.html).toContain("ready");
     expect(columnSliceClipboard.html).toContain("<s>obsolete</s>");
@@ -689,6 +689,60 @@ test("copying an assistant selection preserves Markdown structure and links", as
     await bashFence.locator("[data-paseo-markdown-ignore]").click();
 
     expect(await readPlainClipboard(page)).toBe("echo trailing");
+  } finally {
+    await agent.cleanup();
+  }
+});
+
+test("pasting identifiers from a table, prose and a list keeps their literal text", async ({
+  context,
+  page,
+}) => {
+  const agent = await seedMockAgentWorkspace({
+    repoPrefix: "assistant-selection-copy-table-",
+    title: "Table value copy",
+    initialPrompt: "Render a configuration table.",
+    featureValues: {
+      mockAssistantResponse: [
+        "| Key | Value |",
+        "| --- | --- |",
+        "| Service | **example.ip_admin.platform** |",
+        "",
+        "字段 text_value 用于保存文本。",
+        "",
+        "- built_rev 建议保留。",
+        "- built_doc_version_id 可以放进 Final JSON。",
+      ].join("\n"),
+    },
+  });
+  try {
+    await allowRichClipboard(context);
+    await agent.client.waitForAgentUpsert(
+      agent.agentId,
+      (snapshot) => snapshot.status === "idle",
+      30_000,
+    );
+    await openAgentRoute(page, agent);
+    const cell = '[data-paseo-markdown-tag="td"]:last-child';
+    await expect(assistantMessageBlocks(page).locator(cell)).toHaveText(
+      "example.ip_admin.platform",
+    );
+    await selectAssistantElement(page, cell);
+    await copySelection(page);
+    expect(await readPlainClipboard(page)).toBe("example.ip_admin.platform");
+    const input = composerLocator(page);
+    await input.click();
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(input).toHaveValue("example.ip_admin.platform");
+    for (const field of ["text_value", "built_rev", "built_doc_version_id"]) {
+      await input.fill("");
+      await selectAssistantText(page, field);
+      await copySelection(page);
+      expect(await readPlainClipboard(page)).toBe(field);
+      await input.click();
+      await page.keyboard.press("ControlOrMeta+v");
+      await expect(input).toHaveValue(field);
+    }
   } finally {
     await agent.cleanup();
   }

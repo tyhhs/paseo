@@ -60,6 +60,12 @@ turndown.addRule("compactListItem", {
   },
 });
 
+function literalClipboardContent(plainText: string): MarkdownClipboardContent {
+  const paragraph = document.createElement("p");
+  paragraph.textContent = plainText;
+  return { plainText, html: `<meta charset="utf-8">${paragraph.outerHTML}` };
+}
+
 export function createAssistantSelectionClipboardContent(
   selection: Selection | null,
 ): MarkdownClipboardContent | null {
@@ -86,12 +92,38 @@ export function createAssistantSelectionClipboardContent(
   }
   restoreMarkdownElements(container);
 
+  // Plain selections have no Markdown to reconstruct. Turndown would escape
+  // literal characters such as the underscores in a field name.
+  const onlyChild = container.childNodes.length === 1 ? container.firstChild : null;
+  const prose = onlyChild instanceof HTMLParagraphElement ? onlyChild : container;
+  if (prose.childElementCount === 0) {
+    const text = prose.textContent.trim();
+    return text ? literalClipboardContent(text) : null;
+  }
+
+  // Capture table values before Turndown escapes identifiers or flattens partial rows.
+  let tableText: string | undefined;
+  if (onlyChild instanceof HTMLTableElement && !onlyChild.querySelector("img")) {
+    const rows = Array.from(onlyChild.rows, (row) =>
+      Array.from(row.cells, (cell) => cell.textContent),
+    );
+    tableText = rows.map((row) => row.join("\t")).join("\n");
+    const singleCell = rows.length === 1 && rows[0]!.length === 1;
+    if (singleCell) {
+      return literalClipboardContent(tableText);
+    }
+  }
+  unwrapIncompleteTables(container);
+
   const markdown = turndown.turndown(container.innerHTML).trim();
   if (!markdown) {
     return null;
   }
   const content = createMarkdownClipboardContent(markdown);
-  return { ...content, html: flattenClipboardListMarkup(content.html) };
+  return {
+    plainText: tableText ?? content.plainText,
+    html: flattenClipboardListMarkup(content.html),
+  };
 }
 
 /**
@@ -586,8 +618,6 @@ function restoreMarkdownElements(container: HTMLElement): void {
     }
     element.replaceWith(semanticElement);
   }
-
-  unwrapIncompleteTables(container);
 
   const generatedLinks = Array.from(
     container.querySelectorAll(`[${MARKDOWN_COPY_UNWRAP_ATTRIBUTE}]`),
