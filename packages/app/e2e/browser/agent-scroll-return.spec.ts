@@ -155,6 +155,39 @@ test("a retained streaming chat returns to the bottom and continues following", 
   }
 });
 
+test("clicking a recent session returns to the latest message, including a repeated click", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const longChat = await seedLongMockAgentTimeline({ turns: 30 });
+  const other = await seedMockAgentWorkspace({
+    repoPrefix: "recent-return-other-",
+    title: "Other workspace",
+    initialPrompt: "Open the other workspace",
+  });
+  try {
+    await openAgentTimeline(page, longChat);
+    await expectTimelinePromptVisible(page, longChat.newestPrompt);
+    await expectChatAtBottom(page);
+    const recent = (agentId: string) =>
+      page.getByTestId(`sidebar-active-session-${getServerId()}-${agentId}`);
+    await recent(longChat.agentId).hover();
+    await page.getByTestId(`sidebar-pin-${getServerId()}-${longChat.agentId}`).click();
+    await expect(page.getByTestId("recent-date-header").first()).toHaveText("Pinned");
+    await scrollChatAwayFromBottom(page, { deltaY: -900, minDistanceFromBottom: 300 });
+    await recent(other.agentId).click();
+    await expectTimelinePromptVisible(page, "Open the other workspace");
+    await recent(longChat.agentId).click();
+    await expectTimelinePromptVisible(page, longChat.newestPrompt);
+    await expectChatAtBottom(page);
+    await scrollChatAwayFromBottom(page, { deltaY: -900, minDistanceFromBottom: 300 });
+    await recent(longChat.agentId).click();
+    await expectChatAtBottom(page);
+  } finally {
+    await Promise.allSettled([longChat.cleanup(), other.cleanup()]);
+  }
+});
+
 test("a retained chat preserves an intentional reading position", async ({ page }) => {
   test.setTimeout(240_000);
   const longChat = await seedLongMockAgentTimeline({ turns: 30 });

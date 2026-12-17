@@ -10,7 +10,8 @@ import { ActiveSessionSidebarView } from "./sidebar-view";
 const openSession = (serverId: string, agentId: string) => {
   useSidebarViewStore.getState().selectHostFilter(serverId);
   navigateToAgent({ serverId, agentId });
-  useSidebarReveal.setState({ request: { serverId, agentId } });
+  const request = { serverId, agentId };
+  useSidebarReveal.setState({ request, pendingTail: request });
 };
 export function ActiveSessionSidebar({
   compact = false,

@@ -3,9 +3,15 @@ import type { View } from "react-native";
 import { create } from "zustand";
 import { isNative } from "@/constants/platform";
 
+interface SidebarTarget {
+  serverId: string;
+  agentId: string;
+}
+
 export const useSidebarReveal = create<{
-  request: { serverId: string; agentId: string } | null;
-}>(() => ({ request: null }));
+  request: SidebarTarget | null;
+  pendingTail: SidebarTarget | null;
+}>()(() => ({ request: null, pendingTail: null }));
 
 export function revealConversation(row: HTMLElement): boolean {
   const scroll = row.closest<HTMLElement>('[data-testid="sidebar-project-workspace-list-scroll"]');

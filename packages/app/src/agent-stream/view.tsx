@@ -114,6 +114,7 @@ import { formatDuration } from "@/utils/time";
 import type { Theme } from "@/styles/theme";
 import { recordRenderProfileReasons } from "@/utils/render-profiler";
 import { useRetainedPanelActive } from "@/components/retained-panel";
+import { useSidebarReveal } from "@/components/sidebar/sidebar-reveal";
 import { useStreamHistoryWindow } from "./use-stream-history-window";
 import { PluginTimelineItemView, useInstalledTimelineTransform } from "@/plugins/timeline";
 
@@ -717,6 +718,23 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         onError: handleTimelineHistoryLoadError,
       });
     }, [agentId, handleTimelineHistoryLoadError, isTimelineDetached, resolvedServerId]);
+
+    // A sidebar click explicitly requests the latest message. A retained panel
+    // becoming visible on its own should keep the user's reading position.
+    const pendingTail = useSidebarReveal((state) => {
+      const target = state.pendingTail;
+      if (!target) return null;
+      const matchesAgent = target.serverId === resolvedServerId && target.agentId === agentId;
+      return matchesAgent || conversationIdentity === `${target.serverId}:${target.agentId}`
+        ? target
+        : null;
+    });
+    useEffect(() => {
+      if (!pendingTail || !isActive || !isAuthoritativeHistoryReady) return;
+      if (useSidebarReveal.getState().pendingTail !== pendingTail) return;
+      useSidebarReveal.setState({ pendingTail: null });
+      scrollToBottom();
+    }, [pendingTail, isActive, isAuthoritativeHistoryReady, scrollToBottom]);
 
     const setInlineDetailsExpanded = useCallback(
       (itemId: string, expanded: boolean) => {
