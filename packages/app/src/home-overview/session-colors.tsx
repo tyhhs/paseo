@@ -8,6 +8,7 @@ import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { favoriteKey } from "@/hosts/shared-favorites";
 import { SESSION_TITLE_COLORS, type SessionTitleColor } from "@/hosts/shared-session-colors";
 import { createSessionColorsStore } from "./session-colors-store";
+import { useRecentPin } from "./sidebar-pins";
 
 export const useSessionColors = createSessionColorsStore((input) =>
   getHostRuntimeStore().requestSessionColors(input),
@@ -22,6 +23,8 @@ function useSessionColor(serverId: string, agentId?: string) {
 }
 export function useSessionTitleStyle(serverId: string, agentId?: string) {
   const color = useSessionColor(serverId, agentId);
+  // Keep the saved color intact so unpinning restores it, including the default.
+  if (useRecentPin(serverId, agentId)) return styles.title("red");
   return color ? styles.title(color) : undefined;
 }
 
@@ -30,6 +33,7 @@ export function SessionColorDots({ serverId, agentId }: { serverId: string; agen
   const pending = useSessionColors((state) =>
     state.pending.includes(favoriteKey({ serverId, agentId })),
   );
+  if (useRecentPin(serverId, agentId)) return null;
   return (
     <View style={styles.dots} testID="session-title-colors">
       {([null, ...SESSION_TITLE_COLORS] as const).map((color) => (

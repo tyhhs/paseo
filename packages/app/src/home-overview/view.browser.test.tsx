@@ -59,6 +59,7 @@ function agent(input: Partial<AggregatedAgent>): AggregatedAgent {
     cwd: "/repo",
     createdAt: new Date(0),
     lastActivityAt: new Date(1000),
+    lastUserMessageAt: null,
     requiresAttention: false,
     attentionReason: null,
     labels: {},
@@ -147,12 +148,12 @@ it("shows recent cross-host sessions including prior-day idle rows and opens the
   ];
   const sessions = buildHomeSessions(
     [
-      agent({ title: "Running", serverLabel: "Mac", lastActivityAt: new Date() }),
+      agent({ title: "Running", serverLabel: "Mac", lastUserMessageAt: new Date() }),
       agent({
         serverId: "vm",
         serverLabel: "devbox",
         title: "Finished",
-        lastActivityAt: new Date(),
+        lastUserMessageAt: new Date(),
         status: "idle",
         attentionReason: "finished",
         requiresAttention: true,
@@ -214,7 +215,7 @@ it("fits the shared session list on a phone and closes its panel before cross-ho
           index === 0
             ? "A long session title that must remain inside the mobile drawer"
             : `Task ${index}`,
-        lastActivityAt: new Date(Date.now() - index * 1000),
+        lastUserMessageAt: new Date(Date.now() - index * 1000),
       }),
     ),
     hosts,
@@ -313,23 +314,23 @@ it("filters by clicking status lights and preserves order when session state cha
   ];
   const now = new Date();
   const agents = [
-    agent({ id: "run", title: "Running task", lastActivityAt: now }),
+    agent({ id: "run", title: "Running task", lastUserMessageAt: now }),
     agent({
       id: "input",
       title: "Await approval",
       status: "idle",
       attentionReason: "permission",
-      lastActivityAt: now,
+      lastUserMessageAt: now,
     }),
     agent({
       id: "done",
       title: "Finished task",
       status: "idle",
       attentionReason: "finished",
-      lastActivityAt: now,
+      lastUserMessageAt: now,
     }),
-    agent({ id: "error", title: "Failed task", status: "error", lastActivityAt: now }),
-    agent({ id: "idle", title: "Idle task", status: "idle", lastActivityAt: now }),
+    agent({ id: "error", title: "Failed task", status: "error", lastUserMessageAt: now }),
+    agent({ id: "idle", title: "Idle task", status: "idle", lastUserMessageAt: now }),
     agent({
       id: "offline",
       title: "Offline task",
@@ -337,7 +338,7 @@ it("filters by clicking status lights and preserves order when session state cha
       serverLabel: "devbox",
       status: "idle",
       attentionReason: "finished",
-      lastActivityAt: now,
+      lastUserMessageAt: now,
     }),
   ];
   container = document.createElement("div");
@@ -387,12 +388,12 @@ it("temporarily hides a recent session and preserves the preference after rehydr
   const today = new Date();
   const sessions = buildHomeSessions(
     [
-      agent({ title: "Dismiss me", lastActivityAt: today }),
+      agent({ title: "Dismiss me", lastUserMessageAt: today }),
       ...Array.from({ length: 10 }, (_, index) =>
         agent({
           id: `older-${index}`,
           title: `Older task ${index}`,
-          lastActivityAt: new Date(today.getTime() - (index + 1) * 86_400_000),
+          lastUserMessageAt: new Date(today.getTime() - (index + 1) * 86_400_000),
         }),
       ),
     ],
@@ -428,8 +429,8 @@ it("shows one recent entry for cross-host panes and opens the captain", async ()
   const today = new Date();
   const sessions = buildHomeSessions(
     [
-      agent({ id: "captain", title: "Gaia conversation", lastActivityAt: today }),
-      agent({ id: "member", title: "Codex", serverId: "vm", lastActivityAt: today }),
+      agent({ id: "captain", title: "Gaia conversation", lastUserMessageAt: today }),
+      agent({ id: "member", title: "Codex", serverId: "vm", lastUserMessageAt: today }),
     ],
     ["mac", "vm"].map((serverId) => ({ serverId, label: serverId, fresh: true, connected: true })),
     [

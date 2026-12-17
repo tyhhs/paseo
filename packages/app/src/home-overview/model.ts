@@ -61,10 +61,12 @@ export function buildHomeSessions(
     // Executors belong to an existing conversation anchor; preparing/retrying a
     // host change must not manufacture extra user-visible sessions.
     if (
-      !host || agent.archivedAt ||
+      !host ||
+      agent.archivedAt ||
       agent.labels["paseo.conversation.executor"] ||
       agent.labels["paseo.feishu.reply"] === "true"
-    ) continue;
+    )
+      continue;
     const state = homeSessionState(agent, host.fresh);
     const active =
       state === "unknown"
@@ -103,11 +105,20 @@ function collapseConversationGroups(
     if (!root) continue;
     const states: HomeStatus[] = [];
     let latest = root.agent.lastActivityAt.getTime();
+    let lastUserMessageAt = root.agent.lastUserMessageAt;
+    function includeUserMessage(source: AggregatedAgent | undefined) {
+      const sentAt = source?.lastUserMessageAt;
+      if (!source?.archivedAt && sentAt && (!lastUserMessageAt || sentAt > lastUserMessageAt)) {
+        lastUserMessageAt = sentAt;
+      }
+    }
     let active = false;
     let requiresAttention = false;
     for (const member of group.members) {
       const runner = member.execution ?? member;
       const agent = allAgents.get(identity(runner));
+      if (member.execution) includeUserMessage(allAgents.get(identity(member)));
+      includeUserMessage(agent);
       const host = hostById.get(runner.serverId);
       if (!agent || agent.archivedAt || !host) {
         states.push("unknown");
@@ -130,29 +141,34 @@ function collapseConversationGroups(
       ) ??
       (states.length > 0 && states.every((value) => value === "finished") ? "finished" : "idle");
     unique.set(rootKey, {
-      agent: { ...root.agent, lastActivityAt: new Date(latest), requiresAttention },
+      agent: {
+        ...root.agent,
+        lastActivityAt: new Date(latest),
+        lastUserMessageAt,
+        requiresAttention,
+      },
       state,
       active: active || !["finished", "idle", "unknown"].includes(state),
     });
   }
 }
 
-/** Keep recent work discoverable across midnight, newest activity first. */
+/** Background activity must not reorder the recent sidebar. */
 export function recentSessions(sessions: readonly HomeSession[]): HomeSession[] {
   const key = (row: HomeSession) => JSON.stringify([row.agent.serverId, row.agent.id]);
   return [...sessions].sort(
     (a, b) =>
-      b.agent.lastActivityAt.getTime() - a.agent.lastActivityAt.getTime() ||
-      key(a).localeCompare(key(b)),
+      (b.agent.lastUserMessageAt?.getTime() ?? -Infinity) -
+        (a.agent.lastUserMessageAt?.getTime() ?? -Infinity) || key(a).localeCompare(key(b)),
   );
 }
 
 /** Group an already sorted list using the viewing device's calendar days. */
 export function groupSessionsByDate(sessions: readonly HomeSession[]) {
-  const sections: { key: string; date: Date; data: HomeSession[] }[] = [];
+  const sections: { key: string; date: Date | null; data: HomeSession[] }[] = [];
   for (const session of sessions) {
-    const date = session.agent.lastActivityAt;
-    const key = date.toDateString();
+    const date = session.agent.lastUserMessageAt ?? null;
+    const key = date?.toDateString() ?? "undated";
     const last = sections.at(-1);
     if (last?.key === key) last.data.push(session);
     else sections.push({ key, date, data: [session] });

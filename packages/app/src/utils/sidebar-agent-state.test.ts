@@ -118,6 +118,7 @@ function overviewAgent(input: Partial<AggregatedAgent> = {}): AggregatedAgent {
     cwd: "/repo",
     createdAt: new Date(0),
     lastActivityAt: new Date(1000),
+    lastUserMessageAt: null,
     requiresAttention: false,
     attentionReason: null,
     labels: {},
@@ -161,7 +162,11 @@ describe("cross-host Home overview", () => {
       overviewAgent({ serverId: "vm", serverLabel: "devbox", status: "running" }),
       overviewAgent({ id: "archived", archivedAt: new Date() }),
       overviewAgent({ serverId: "removed" }),
-      overviewAgent({ id: "feishu", title: "飞书 · 产品群", labels: { "paseo.feishu.reply": "true" } }),
+      overviewAgent({
+        id: "feishu",
+        title: "飞书 · 产品群",
+        labels: { "paseo.feishu.reply": "true" },
+      }),
     ];
     expect(
       buildHomeSessions(agents, hosts).map((row) => [row.agent.serverId, row.agent.id]),
@@ -196,15 +201,15 @@ describe("recent sidebar sessions", () => {
       [
         overviewAgent({
           id: "today",
-          lastActivityAt: new Date(2026, 10, 3, 0),
+          lastUserMessageAt: new Date(2026, 10, 3, 0),
           attentionReason: "finished",
         }),
         overviewAgent({
           id: "yesterday",
-          lastActivityAt: new Date(2026, 10, 2, 23, 59),
+          lastUserMessageAt: new Date(2026, 10, 2, 23, 59),
           status: "running",
         }),
-        overviewAgent({ id: "idle", lastActivityAt: new Date(2026, 10, 3, 11) }),
+        overviewAgent({ id: "idle", lastUserMessageAt: new Date(2026, 10, 3, 11) }),
       ],
       hosts,
     );
@@ -216,7 +221,7 @@ describe("recent sidebar sessions", () => {
         overviewAgent({
           id: `session-${index}`,
           serverId: index % 2 === 0 ? "mac" : "vm",
-          lastActivityAt: new Date(2026, 10, index + 1, 23, 59),
+          lastUserMessageAt: new Date(2026, 10, index + 1, 23, 59),
         }),
       ),
       ["mac", "vm"].map((serverId) => ({
@@ -241,31 +246,35 @@ describe("recent sidebar sessions", () => {
       "session-0",
     ]);
   });
-  it("reorders existing and new sessions by latest activity, independent of status", () => {
+  it("reorders only on a user message, regardless of background activity or status", () => {
     const now = new Date(2026, 10, 3, 12);
     const hosts = [{ serverId: "mac", label: "Mac", fresh: true, connected: true }];
     const rows = buildHomeSessions(
       [
-        overviewAgent({ id: "a", status: "running", lastActivityAt: new Date(2026, 10, 3, 9) }),
+        overviewAgent({ id: "a", status: "running", lastUserMessageAt: new Date(2026, 10, 3, 9) }),
         overviewAgent({
           id: "b",
           attentionReason: "finished",
-          lastActivityAt: new Date(2026, 10, 3, 10),
+          lastUserMessageAt: new Date(2026, 10, 3, 10),
         }),
-        overviewAgent({ id: "new", lastActivityAt: now }),
+        overviewAgent({ id: "new", lastUserMessageAt: now }),
       ],
       hosts,
     );
     expect(recentSessions(rows).map((r) => r.agent.id)).toEqual(["new", "b", "a"]);
-    rows.find((row) => row.agent.id === "a")!.agent.lastActivityAt = new Date(2026, 10, 3, 13);
+    const a = rows.find((row) => row.agent.id === "a")!.agent;
+    a.lastActivityAt = new Date(2026, 10, 4, 1);
+    expect(recentSessions(rows).map((r) => r.agent.id)).toEqual(["new", "b", "a"]);
+    expect(groupSessionsByDate(recentSessions(rows))).toHaveLength(1);
+    a.lastUserMessageAt = new Date(2026, 10, 3, 13);
     expect(recentSessions(rows).map((r) => r.agent.id)).toEqual(["a", "new", "b"]);
   });
   it("uses a stable identity order for tied activity without changing the input", () => {
     const now = new Date(2026, 10, 3, 12);
     const rows = buildHomeSessions(
       [
-        overviewAgent({ id: "b", status: "running", lastActivityAt: now }),
-        overviewAgent({ id: "a", status: "idle", lastActivityAt: now }),
+        overviewAgent({ id: "b", status: "running", lastUserMessageAt: now }),
+        overviewAgent({ id: "a", status: "idle", lastUserMessageAt: now }),
       ],
       [{ serverId: "mac", label: "Mac", fresh: true, connected: true }],
     );
@@ -307,6 +316,7 @@ it("collapses team panes into their root, using the current remote runner and la
     id: "captain",
     title: "Gaia",
     lastActivityAt: new Date(2026, 10, 5),
+    lastUserMessageAt: new Date(2026, 10, 5),
   });
   const member = overviewAgent({ id: "member", status: "error" });
   const runner = overviewAgent({
@@ -333,6 +343,11 @@ it("collapses team panes into their root, using the current remote runner and la
   expect(combined.state).toBe("running");
   expect(combined.agent.title).toBe("Gaia");
   expect(combined.agent.lastActivityAt).toEqual(runner.lastActivityAt);
+  expect(combined.agent.lastUserMessageAt).toEqual(root.lastUserMessageAt);
+  runner.lastUserMessageAt = new Date(2026, 10, 6);
+  expect(
+    buildHomeSessions([root, member, runner], hosts, [group])[0]?.agent.lastUserMessageAt,
+  ).toEqual(runner.lastUserMessageAt);
   expect(recentSessions(rows).map((row) => row.agent.id)).toContain("captain");
   expect(
     buildHomeSessions([root, member, { ...runner, status: "error" }], hosts, [group])[0]?.state,
@@ -382,18 +397,20 @@ it("groups sorted sessions by local calendar dates across year and midnight boun
     new Date(2025, 11, 31, 10),
     new Date(2025, 10, 30),
   ];
-  const rows = dates.map((lastActivityAt, i) => ({
-    agent: overviewAgent({ id: String(i), lastActivityAt }),
+  const rows = [null, ...dates].map((lastUserMessageAt, i) => ({
+    agent: overviewAgent({ id: String(i), lastUserMessageAt }),
     state: "idle" as const,
     active: false,
   }));
   const sections = groupSessionsByDate(recentSessions(rows));
   expect(sections.map((section) => section.data.map((row) => row.agent.id))).toEqual([
+    ["1"],
+    ["2", "3"],
+    ["4"],
     ["0"],
-    ["1", "2"],
-    ["3"],
   ]);
   expect(sections[0]?.key).toBe(dates[0]!.toDateString());
   expect(groupSessionsByDate([])).toEqual([]);
-  expect(rows).toHaveLength(4);
+  expect(sections.at(-1)?.date).toBeNull();
+  expect(rows).toHaveLength(5);
 });

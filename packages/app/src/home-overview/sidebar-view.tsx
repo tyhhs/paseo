@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button";
 import { AdaptiveRenameModal } from "@/components/rename-modal";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import { isNative, isWeb } from "@/constants/platform";
-import { X } from "lucide-react-native";
+import { Pin, PinOff, X } from "lucide-react-native";
 import { SessionHoverCard } from "@/components/session-hover-card";
 import { useDismissedSessions } from "./sidebar-dismissed";
+import { useRecentPin, useRecentPins } from "./sidebar-pins";
 import { ResizeHandle } from "@/components/resize-handle";
 import { resolveActiveSessionHeight, useActiveSessionHeight } from "./sidebar-height";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -252,35 +253,56 @@ function RecentSessionsList({
 }) {
   const { t, i18n } = useTranslation();
   const [visibleCount, setVisibleCount] = useState(30);
-  const sections = useMemo(
-    () => groupSessionsByDate(sessions.slice(0, visibleCount)),
-    [sessions, visibleCount],
-  );
+  const pinnedKeys = useRecentPins((state) => state.keys);
+  const { pinned, remaining } = useMemo(() => {
+    if (!pinnedKeys.length) return { pinned: [], remaining: sessions };
+    const keys = new Set(pinnedKeys);
+    const pins: HomeSession[] = [];
+    const regular: HomeSession[] = [];
+    for (const session of sessions) {
+      if (keys.has(sessionKey(session))) pins.push(session);
+      else regular.push(session);
+    }
+    return { pinned: pins, remaining: regular };
+  }, [sessions, pinnedKeys]);
+  const remainingCount = remaining.length;
+  const sections = useMemo(() => {
+    const groups = groupSessionsByDate(remaining.slice(0, visibleCount));
+    if (pinned.length) groups.unshift({ key: "pinned", date: null, data: pinned });
+    return groups;
+  }, [remaining, pinned, visibleCount]);
   const loadMore = useStableEvent(() => {
-    setVisibleCount((count) => (count < sessions.length ? count + 30 : count));
+    setVisibleCount((count) => (count < remainingCount ? count + 30 : count));
   });
   const renderHeader = useCallback(
-    ({ section }: { section: (typeof sections)[number] }) => (
-      <Text accessibilityRole="header" style={styles.dateHeader} testID="recent-date-header">
-        {section.key === day
-          ? t("agentList.dateSections.today")
-          : section.date.toLocaleDateString(i18n.language, {
-              year: section.date.getFullYear() === new Date(day).getFullYear() ? undefined : "numeric",
-              month: "long",
-              day: "numeric",
-            })}
-      </Text>
-    ),
+    ({ section }: { section: (typeof sections)[number] }) => {
+      let label: string;
+      if (section.key === "pinned") label = t("homeOverview.pinned");
+      else if (!section.date) label = t("homeOverview.noMessageDate");
+      else if (section.key === day) label = t("agentList.dateSections.today");
+      else {
+        label = section.date.toLocaleDateString(i18n.language, {
+          year: section.date.getFullYear() === new Date(day).getFullYear() ? undefined : "numeric",
+          month: "long",
+          day: "numeric",
+        });
+      }
+      return (
+        <Text accessibilityRole="header" style={styles.dateHeader} testID="recent-date-header">
+          {label}
+        </Text>
+      );
+    },
     [day, i18n.language, t],
   );
   const footer = useMemo(
     () =>
-      visibleCount < sessions.length ? (
+      visibleCount < remainingCount ? (
         <Button variant="ghost" size="sm" onPress={loadMore} testID="recent-load-more">
           {t("sessions.actions.loadMore")}
         </Button>
       ) : null,
-    [visibleCount, sessions.length, loadMore, t],
+    [visibleCount, remainingCount, loadMore, t],
   );
   return (
     <SectionList
@@ -321,7 +343,8 @@ function UnavailableFavorite({ entry }: { entry: Favorite }) {
   );
 }
 
-const sessionKey = (row: HomeSession) => JSON.stringify([row.agent.serverId, row.agent.id]);
+const sessionKey = (row: HomeSession) =>
+  favoriteKey({ serverId: row.agent.serverId, agentId: row.agent.id });
 const rowStyle = ({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
   styles.row,
   (hovered || pressed) && styles.hover,
@@ -350,9 +373,19 @@ function ActiveSessionRow({
   const [focused, setFocused] = useState(false);
   const enter = useStableEvent(() => setHovered(true));
   const leave = useStableEvent(() => setHovered(false));
-  const focus = useStableEvent(() => setFocused(true));
+  const focus = useStableEvent(() =>
+    setFocused(!isWeb || document.activeElement?.matches(":focus-visible") === true),
+  );
   const blur = useStableEvent(() => setFocused(false));
+  const title = item.agent.title || item.agent.provider;
+  const actionStyle = compact ? styles.compactAction : styles.action;
+  const pinned = useRecentPin(item.agent.serverId, item.agent.id);
   const showActions = hovered || focused || compact || isNative;
+  const showDismiss = !favoriteMode && !pinned && showActions;
+  const togglePin = useStableEvent(() => useRecentPins.getState().toggle(sessionKey(item)));
+  const pinLabel = t(pinned ? "homeOverview.unpinRecent" : "homeOverview.pinRecent", {
+    name: title,
+  });
   const dismiss = useStableEvent(() => dismissSession(sessionKey(item)));
   const filterSignal = useStableEvent(() => toggleSignal(item.state));
   const selected = signalFilter !== null && signalGroup(signalFilter) === signalGroup(item.state);
@@ -379,6 +412,7 @@ function ActiveSessionRow({
   const pressableStyle = useStableEvent((state: Parameters<typeof rowStyle>[0]) => [
     rowStyle(state),
     compact && styles.compactRow,
+    showDismiss && (compact ? styles.compactTwoActions : styles.twoActions),
     sessionSelected && styles.selectedRow,
   ]);
   return (
@@ -386,7 +420,7 @@ function ActiveSessionRow({
       <SessionHoverCard
         disabled={compact || editing}
         agentId={item.agent.id}
-        title={item.agent.title || item.agent.provider}
+        title={title}
         serverId={item.agent.serverId}
         hostLabel={item.agent.serverLabel}
         workspaceId={item.agent.workspaceId}
@@ -395,7 +429,7 @@ function ActiveSessionRow({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${item.agent.serverLabel} · ${item.agent.title || item.agent.provider} · ${t(`homeOverview.state.${item.state}`)}`}
+          accessibilityLabel={`${item.agent.serverLabel} · ${title} · ${t(`homeOverview.state.${item.state}`)}`}
           testID={`sidebar-active-session-${item.agent.serverId}-${item.agent.id}`}
           accessibilityState={sessionAccessibilityState}
           onPress={open}
@@ -410,7 +444,7 @@ function ActiveSessionRow({
               style={[styles.title, titleStyle]}
               testID="sidebar-active-title"
             >
-              {item.agent.title || item.agent.provider}
+              {title}
             </Text>
             <Text
               numberOfLines={1}
@@ -435,29 +469,52 @@ function ActiveSessionRow({
           <FavoriteButton
             serverId={item.agent.serverId}
             agentId={item.agent.id}
-            title={item.agent.title || item.agent.provider}
+            title={title}
             hostLabel={item.agent.serverLabel}
           />
         ) : (
-          <Tooltip delayDuration={200}>
-            <TooltipTrigger asChild>
-              <Button
-                size="xs"
-                variant="ghost"
-                leftIcon={X}
-                accessibilityLabel={t("homeOverview.removeRecent", {
-                  name: item.agent.title || item.agent.provider,
-                })}
-                onPress={dismiss}
-                onFocus={focus}
-                onBlur={blur}
-                disabled={!showActions}
-              />
-            </TooltipTrigger>
-            <TooltipContent side="right">
-              <Text>{t("homeOverview.removeRecentHint")}</Text>
-            </TooltipContent>
-          </Tooltip>
+          <>
+            <Tooltip delayDuration={200}>
+              <TooltipTrigger asChild>
+                <Button
+                  size="md"
+                  variant="ghost"
+                  style={actionStyle}
+                  leftIcon={pinned ? PinOff : Pin}
+                  testID={`sidebar-pin-${item.agent.serverId}-${item.agent.id}`}
+                  accessibilityLabel={pinLabel}
+                  disabled={!showActions}
+                  onPress={togglePin}
+                  onFocus={focus}
+                  onBlur={blur}
+                />
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                <Text>{pinLabel}</Text>
+              </TooltipContent>
+            </Tooltip>
+            {showDismiss && (
+              <Tooltip delayDuration={200}>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    style={actionStyle}
+                    leftIcon={X}
+                    accessibilityLabel={t("homeOverview.removeRecent", {
+                      name: title,
+                    })}
+                    onPress={dismiss}
+                    onFocus={focus}
+                    onBlur={blur}
+                  />
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  <Text>{t("homeOverview.removeRecentHint")}</Text>
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </>
         )}
       </View>
       <Tooltip delayDuration={200}>
@@ -484,7 +541,7 @@ function ActiveSessionRow({
       <AdaptiveRenameModal
         visible={editing}
         title={t("workspace.tabs.menu.renameAgent")}
-        initialValue={item.agent.title || item.agent.provider}
+        initialValue={title}
         maxLength={200}
         onClose={closeRename}
         onSubmit={saveName}
@@ -543,6 +600,8 @@ const styles = StyleSheet.create((theme) => ({
   resizeBoundary: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 10 },
   compactSection: { maxHeight: "40%" },
   compactRow: { minHeight: 48, paddingRight: 100 },
+  twoActions: { paddingRight: 100 },
+  compactTwoActions: { paddingRight: 132 },
   heading: {
     flexDirection: "row",
     alignItems: "center",
@@ -584,16 +643,19 @@ const styles = StyleSheet.create((theme) => ({
   hover: { backgroundColor: theme.colors.surface2 },
   line: { flexDirection: "row", alignItems: "center", gap: 8 },
   hiddenActions: { opacity: 0 },
+  action: { width: 28, minHeight: 28, paddingHorizontal: 0 },
+  compactAction: { width: 40, minHeight: 40, paddingHorizontal: 0 },
   removeSlot: {
     position: "absolute",
+    flexDirection: "row-reverse",
     right: 48,
     top: 0,
-    width: 28,
+    minWidth: 28,
     height: 36,
     alignItems: "center",
     justifyContent: "center",
   },
-  compactRemoveSlot: { right: 56, width: 40, height: 48 },
+  compactRemoveSlot: { right: 56, minWidth: 40, height: 48 },
   signalSlot: {
     position: "absolute",
     right: 0,

@@ -25,6 +25,51 @@ import { seedMockAgentWorkspace } from "../support/helpers/mock-agent";
 
 const GITHUB_REMOTE_URL = "https://github.com/test-owner/test-repo.git";
 
+test("recent pin and unpin appear on hover and hide on pointer leave", async ({
+  page,
+}, testInfo) => {
+  const workspace = await seedMockAgentWorkspace({
+    repoPrefix: "recent-pin-",
+    title: "项目开发方案",
+  });
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem("@paseo:app-settings", JSON.stringify({ language: "zh-CN" }));
+    });
+    await page.mouse.move(900, 450);
+    await gotoAppShell(page);
+    const sidebar = page.getByTestId("sidebar-cross-host-active");
+    const pin = sidebar.getByTestId(`sidebar-pin-${getServerId()}-${workspace.agentId}`);
+    const title = sidebar.getByText("项目开发方案", { exact: true });
+    await expect(pin).toHaveAccessibleName("置顶 项目开发方案");
+    const visible = () => pin.evaluate((el) => el.checkVisibility({ checkOpacity: true }));
+    await expect.poll(visible).toBe(false);
+    await title.hover();
+    await expect.poll(visible).toBe(true);
+    await expect(pin.locator("svg")).toBeInViewport();
+    await sidebar.screenshot({ path: testInfo.outputPath("recent-pin.png") });
+    const color = await title.evaluate((el) => getComputedStyle(el).color);
+    await pin.click();
+    await expect(pin).toHaveAccessibleName("取消置顶 项目开发方案");
+    await expect(title).not.toHaveCSS("color", color);
+    await page.mouse.move(900, 450);
+    await expect.poll(visible).toBe(false);
+    await sidebar.screenshot({ path: testInfo.outputPath("recent-pinned.png") });
+    await page.reload();
+    await expect(pin).toHaveAccessibleName("取消置顶 项目开发方案");
+    await expect.poll(visible).toBe(false);
+    await expect(title).not.toHaveCSS("color", color);
+    await title.hover();
+    await expect.poll(visible).toBe(true);
+    await pin.click();
+    await expect(title).toHaveCSS("color", color);
+    await page.mouse.move(900, 450);
+    await expect.poll(visible).toBe(false);
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
 test("recent session expands its collapsed project and reveals the selected conversation", async ({
   page,
 }) => {

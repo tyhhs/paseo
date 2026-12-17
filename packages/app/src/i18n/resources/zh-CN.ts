@@ -293,6 +293,10 @@ export const zhCN: TranslationResources = {
     key: "共享配置口令",
   },
   homeOverview: {
+    noMessageDate: "暂无发言时间",
+    pinned: "置顶",
+    pinRecent: "置顶 {{name}}",
+    unpinRecent: "取消置顶 {{name}}",
     titleColor: {
       default: "默认标题颜色",
       red: "红色标题",

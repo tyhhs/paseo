@@ -294,6 +294,10 @@ export const en = {
     key: "Shared settings key",
   },
   homeOverview: {
+    noMessageDate: "No message date",
+    pinned: "Pinned",
+    pinRecent: "Pin {{name}}",
+    unpinRecent: "Unpin {{name}}",
     titleColor: {
       default: "Default title color",
       red: "Red title",

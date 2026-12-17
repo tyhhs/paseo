@@ -7,6 +7,7 @@ import type { Agent } from "@/stores/session-store";
 import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
 
 export interface AggregatedAgent extends AgentDirectoryEntry {
+  lastUserMessageAt: Agent["lastUserMessageAt"];
   serverId: string;
   serverLabel: string;
 }
@@ -87,6 +88,7 @@ export function useAggregatedAgents(options?: {
           status: agent.status,
           turn: agent.turn,
           lastActivityAt: agent.lastActivityAt,
+          lastUserMessageAt: agent.lastUserMessageAt,
           cwd: agent.cwd,
           workspaceId: agent.workspaceId,
           provider: agent.provider,

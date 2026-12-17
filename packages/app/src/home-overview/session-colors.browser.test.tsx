@@ -1,6 +1,7 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { within } from "@testing-library/dom";
+import { userEvent } from "vitest/browser";
 import { expect, it, vi } from "vitest";
 import { i18n } from "@/i18n/i18next";
 import { ActiveSessionSidebarView } from "./sidebar-view";
@@ -107,8 +108,11 @@ it("colors recent, favorites, workspace and hover titles together; dots have no 
     const dots = ui.getAllByTestId("session-title-colors")[0]!;
     expect(dots.textContent).toBe("");
     expect(within(dots).getAllByRole("radio")).toHaveLength(5);
-    act(() => within(dots).getByTestId("session-color-blue").click());
+    act(() => within(dots).getByTestId("session-color-red").click());
     await vi.waitFor(() => expect(getComputedStyle(recentTitle).color).not.toBe(initial));
+    const red = getComputedStyle(recentTitle).color;
+    act(() => within(dots).getByTestId("session-color-blue").click());
+    await vi.waitFor(() => expect(getComputedStyle(recentTitle).color).not.toBe(red));
     const blue = getComputedStyle(recentTitle).color;
     expect(getComputedStyle(workspaceTitle).color).toBe(blue);
     for (const title of ui.getAllByText("目标会话"))
@@ -116,6 +120,21 @@ it("colors recent, favorites, workspace and hover titles together; dots have no 
     expect(within(dots).getByTestId("session-color-blue").getAttribute("aria-checked")).toBe(
       "true",
     );
+    await userEvent.hover(recentTitle);
+    act(() => ui.getByRole("button", { name: "置顶 目标会话" }).click());
+    expect(ui.queryByTestId("session-title-colors")).toBeNull();
+    for (const title of ui.getAllByText("目标会话")) {
+      expect(getComputedStyle(title).color).toBe(red);
+    }
+    act(() => ui.getByTestId("sidebar-tab-favorites").click());
+    expect(getComputedStyle(ui.getByTestId("sidebar-active-title")).color).toBe(red);
+    expect(ui.queryByTestId("session-title-colors")).toBeNull();
+    act(() => ui.getByTestId("sidebar-tab-recent").click());
+    await userEvent.hover(ui.getByTestId("sidebar-active-title"));
+    act(() => ui.getByRole("button", { name: "取消置顶 目标会话" }).click());
+    expect(getComputedStyle(ui.getByTestId("sidebar-active-title")).color).toBe(blue);
+    expect(getComputedStyle(workspaceTitle).color).toBe(blue);
+    expect(mocks.request).toHaveBeenCalledTimes(2);
     act(() => ui.getByTestId("sidebar-tab-favorites").click());
     await vi.waitFor(() => expect(ui.getByTestId("sidebar-active-title")).toBeTruthy());
     expect(getComputedStyle(ui.getByTestId("sidebar-active-title")).color).toBe(blue);
